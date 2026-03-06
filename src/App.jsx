@@ -172,62 +172,83 @@ function AppContent() {
   const [currentPage, setCurrentPage] = useState(1)
   const jobsPerPage = 12
 
-  // Load jobs from localStorage and Supabase
-  const loadJobs = async () => {
-    // First, try localStorage (synced by extension)
+  // Track if initial load is done to prevent re-renders
+  const [initialLoadDone, setInitialLoadDone] = useState(false)
+
+  // Load jobs - merge Supabase + localStorage without conflicts
+  const loadJobs = async (forceReload = false) => {
+    // Skip if already loaded (prevents flicker)
+    if (initialLoadDone && !forceReload) return
+
     const localJobs = JSON.parse(localStorage.getItem('jobhunt_jobs') || '[]')
 
     if (isSupabaseConfigured() && user) {
-      const { data, error } = await jobsApi.getAll(user.id)
-      if (!error && data && data.length > 0) {
-        // Merge Supabase and local jobs
-        const supabaseUrls = new Set(data.map(j => j.url))
-        const localUrls = new Set(localJobs.map(j => j.url))
+      const { data: supabaseJobs, error } = await jobsApi.getAll(user.id)
 
-        // Jobs in local but not in Supabase
-        const newLocalJobs = localJobs.filter(j => !supabaseUrls.has(j.url))
+      if (!error && supabaseJobs) {
+        // Create URL map for deduplication
+        const jobsByUrl = new Map()
 
-        // Jobs in Supabase but not in local
-        const newSupabaseJobs = data.filter(j => !localUrls.has(j.url))
+        // Add Supabase jobs first (they have IDs and are synced)
+        supabaseJobs.forEach(job => {
+          jobsByUrl.set(job.url, job)
+        })
 
-        const mergedJobs = [...newLocalJobs, ...data]
-        setJobs(mergedJobs)
+        // Add localStorage jobs that aren't in Supabase
+        localJobs.forEach(job => {
+          if (!jobsByUrl.has(job.url)) {
+            jobsByUrl.set(job.url, { ...job, user_id: user.id })
+          }
+        })
 
-        // IMPORTANT: Save merged jobs to localStorage for extension sync
-        localStorage.setItem('jobhunt_jobs', JSON.stringify(mergedJobs))
+        // Convert to array and sort by date
+        const allJobs = Array.from(jobsByUrl.values())
+          .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+
+        setJobs(allJobs)
+        localStorage.setItem('jobhunt_jobs', JSON.stringify(allJobs))
+
+        // Sync local-only jobs to Supabase (in background)
+        const localOnlyJobs = localJobs.filter(j =>
+          !supabaseJobs.some(sj => sj.url === j.url)
+        )
+        if (localOnlyJobs.length > 0) {
+          syncLocalJobsToSupabase(localOnlyJobs, user.id)
+        }
       } else {
-        // Use localStorage jobs, empty array if none (no mockJobs fallback)
         setJobs(localJobs)
       }
     } else {
-      // Use localStorage jobs, empty array if none (no mockJobs fallback)
       setJobs(localJobs)
     }
+
     setIsLoading(false)
+    setInitialLoadDone(true)
+  }
+
+  // Sync local-only jobs to Supabase
+  const syncLocalJobsToSupabase = async (jobs, userId) => {
+    for (const job of jobs) {
+      try {
+        await jobsApi.create({ ...job, user_id: userId })
+      } catch (e) {
+        console.log('Failed to sync job:', job.title)
+      }
+    }
+    // Reload after sync
+    setTimeout(() => loadJobs(true), 1000)
   }
 
   useEffect(() => {
+    setInitialLoadDone(false)
     loadJobs()
 
-    // Listen for storage changes (from extension sync script)
-    const handleStorageChange = (e) => {
-      if (e.key === 'jobhunt_jobs') {
-        loadJobs()
-      }
-    }
-    window.addEventListener('storage', handleStorageChange)
-
-    // Listen for custom sync events from extension
-    const handleSyncEvent = () => loadJobs()
-    window.addEventListener('jobhunt-jobs-synced', handleSyncEvent)
-
-    // Poll for changes every 3 seconds
-    const pollInterval = setInterval(loadJobs, 3000)
+    // Only reload when extension explicitly requests it
+    const handleSyncEvent = () => loadJobs(true)
+    window.addEventListener('jobhunt-job-added', handleSyncEvent)
 
     return () => {
-      window.removeEventListener('storage', handleStorageChange)
-      window.removeEventListener('jobhunt-jobs-synced', handleSyncEvent)
-      clearInterval(pollInterval)
+      window.removeEventListener('jobhunt-job-added', handleSyncEvent)
     }
   }, [user])
 
