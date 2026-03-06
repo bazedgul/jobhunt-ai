@@ -18,6 +18,7 @@ import SkillGapPage from './components/SkillGapPage'
 import MarketInsightsPage from './components/MarketInsightsPage'
 import ResumeBuilderPage from './components/ResumeBuilderPage'
 import InterviewCalendarPage from './components/InterviewCalendarPage'
+import CompanyResearch from './components/CompanyResearch'
 import SalaryNegotiationModal from './components/SalaryNegotiationModal'
 import NotificationPanel from './components/NotificationPanel'
 import WhatsNewModal from './components/WhatsNewModal'
@@ -153,6 +154,7 @@ function AppContent() {
   const [weeklyReportModal, setWeeklyReportModal] = useState(false)
   const [resumeMatcher, setResumeMatcher] = useState({ isOpen: false, job: null })
   const [salaryNegotiation, setSalaryNegotiation] = useState({ isOpen: false, job: null })
+  const [companyResearch, setCompanyResearch] = useState({ isOpen: false, companyName: '', job: null })
   const [selectedForComparison, setSelectedForComparison] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -391,6 +393,11 @@ function AppContent() {
     setResumeMatcher({ isOpen: true, job })
   }
 
+  // Handle company research
+  const handleCompanyResearch = (job) => {
+    setCompanyResearch({ isOpen: true, companyName: job.company, job })
+  }
+
   // Handle salary negotiation
   const handleSalaryNegotiation = (job) => {
     setSalaryNegotiation({ isOpen: true, job })
@@ -420,23 +427,24 @@ function AppContent() {
     }
   }
 
-  // Handle update job (notes, tags, follow-up)
+  // Handle update job (notes, tags, follow-up, deadline)
   const handleUpdateJob = async (id, updates) => {
-    // Update state
+    // Update state immediately for UI responsiveness
     setJobs(prev => prev.map(j =>
       j.id === id ? { ...j, ...updates } : j
     ))
 
-    // Update localStorage
-    const localJobs = JSON.parse(localStorage.getItem('jobhunt_jobs') || '[]')
-    const updatedLocal = localJobs.map(j =>
-      j.id === id ? { ...j, ...updates } : j
-    )
-    localStorage.setItem('jobhunt_jobs', JSON.stringify(updatedLocal))
-
     // Update Supabase if configured
-    if (isSupabaseConfigured()) {
-      await jobsApi.update(id, updates)
+    if (isSupabaseConfigured() && user) {
+      const { data, error } = await jobsApi.update(id, updates)
+      if (error) {
+        console.error('Failed to update job in Supabase:', error)
+        // Revert on error - reload from DB
+        const { data: freshData } = await jobsApi.getAll(user.id)
+        if (freshData) setJobs(freshData)
+      } else {
+        console.log('Job updated successfully:', data)
+      }
     }
   }
 
@@ -822,6 +830,7 @@ function AppContent() {
                           onAIAnalysis={handleAIAnalysis}
                           onCoverLetter={handleCoverLetter}
                           onResumeMatcher={handleResumeMatcher}
+                          onCompanyResearch={handleCompanyResearch}
                           onToggleComparison={handleToggleComparison}
                           isSelectedForComparison={selectedForComparison.some(j => j.id === job.id)}
                         />
@@ -893,6 +902,7 @@ function AppContent() {
                           onAIAnalysis={handleAIAnalysis}
                           onCoverLetter={handleCoverLetter}
                           onResumeMatcher={handleResumeMatcher}
+                          onCompanyResearch={handleCompanyResearch}
                           onToggleComparison={handleToggleComparison}
                           isSelectedForComparison={selectedForComparison.some(j => j.id === job.id)}
                         />
@@ -1098,6 +1108,14 @@ function AppContent() {
         isOpen={salaryNegotiation.isOpen}
         job={salaryNegotiation.job}
         onClose={() => setSalaryNegotiation({ isOpen: false, job: null })}
+      />
+
+      {/* Company Research Modal */}
+      <CompanyResearch
+        isOpen={companyResearch.isOpen}
+        companyName={companyResearch.companyName}
+        job={companyResearch.job}
+        onClose={() => setCompanyResearch({ isOpen: false, companyName: '', job: null })}
       />
 
       {/* What's New Modal - Shows on version update */}

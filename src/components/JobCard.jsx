@@ -105,7 +105,7 @@ const jobTypeIcons = {
   onsite: Icons.onsite,
 }
 
-const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverLetter, onResumeMatcher, onToggleComparison, isSelectedForComparison }) => {
+const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverLetter, onResumeMatcher, onCompanyResearch, onToggleComparison, isSelectedForComparison }) => {
   const { isDark } = useTheme()
   const status = statusConfig[job.status] || statusConfig.saved
 
@@ -319,6 +319,26 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                 <polyline points="14 2 14 8 20 8"/>
                 <path d="M9 15l2 2 4-4"/>
+              </svg>
+            </motion.button>
+          )}
+          {/* Company Research Button */}
+          {onCompanyResearch && (
+            <motion.button
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.9 }}
+              onClick={(e) => {
+                e.stopPropagation()
+                onCompanyResearch?.(job)
+              }}
+              className="p-1.5 rounded-md bg-neon-purple/10 text-neon-purple hover:bg-neon-purple/20"
+              title="Company Research"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/>
+                <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>
+                <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
+                <path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>
               </svg>
             </motion.button>
           )}
