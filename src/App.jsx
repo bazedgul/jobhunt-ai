@@ -243,12 +243,14 @@ function AppContent() {
     setInitialLoadDone(false)
     loadJobs()
 
-    // Only reload when extension explicitly requests it
+    // Reload when extension syncs jobs
     const handleSyncEvent = () => loadJobs(true)
     window.addEventListener('jobhunt-job-added', handleSyncEvent)
+    window.addEventListener('jobhunt-extension-synced', handleSyncEvent)
 
     return () => {
       window.removeEventListener('jobhunt-job-added', handleSyncEvent)
+      window.removeEventListener('jobhunt-extension-synced', handleSyncEvent)
     }
   }, [user])
 
