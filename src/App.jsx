@@ -172,79 +172,28 @@ function AppContent() {
   const [currentPage, setCurrentPage] = useState(1)
   const jobsPerPage = 12
 
-  // Track if initial load is done to prevent re-renders
-  const [initialLoadDone, setInitialLoadDone] = useState(false)
-
-  // Load jobs - merge Supabase + localStorage without conflicts
-  const loadJobs = async (forceReload = false) => {
-    // Skip if already loaded (prevents flicker)
-    if (initialLoadDone && !forceReload) return
-
-    const localJobs = JSON.parse(localStorage.getItem('jobhunt_jobs') || '[]')
-
+  // Load jobs from Supabase (Single Source of Truth)
+  const loadJobs = async () => {
     if (isSupabaseConfigured() && user) {
-      const { data: supabaseJobs, error } = await jobsApi.getAll(user.id)
-
-      if (!error && supabaseJobs) {
-        // Create URL map for deduplication
-        const jobsByUrl = new Map()
-
-        // Add Supabase jobs first (they have IDs and are synced)
-        supabaseJobs.forEach(job => {
-          jobsByUrl.set(job.url, job)
-        })
-
-        // Add localStorage jobs that aren't in Supabase
-        localJobs.forEach(job => {
-          if (!jobsByUrl.has(job.url)) {
-            jobsByUrl.set(job.url, { ...job, user_id: user.id })
-          }
-        })
-
-        // Convert to array and sort by date
-        const allJobs = Array.from(jobsByUrl.values())
-          .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-
-        setJobs(allJobs)
-        localStorage.setItem('jobhunt_jobs', JSON.stringify(allJobs))
-
-        // Sync local-only jobs to Supabase (in background)
-        const localOnlyJobs = localJobs.filter(j =>
-          !supabaseJobs.some(sj => sj.url === j.url)
-        )
-        if (localOnlyJobs.length > 0) {
-          syncLocalJobsToSupabase(localOnlyJobs, user.id)
-        }
+      const { data, error } = await jobsApi.getAll(user.id)
+      if (!error && data) {
+        setJobs(data)
       } else {
-        setJobs(localJobs)
+        setJobs([])
       }
     } else {
-      setJobs(localJobs)
+      setJobs([])
     }
-
     setIsLoading(false)
-    setInitialLoadDone(true)
-  }
-
-  // Sync local-only jobs to Supabase
-  const syncLocalJobsToSupabase = async (jobs, userId) => {
-    for (const job of jobs) {
-      try {
-        await jobsApi.create({ ...job, user_id: userId })
-      } catch (e) {
-        console.log('Failed to sync job:', job.title)
-      }
-    }
-    // Reload after sync
-    setTimeout(() => loadJobs(true), 1000)
   }
 
   useEffect(() => {
-    setInitialLoadDone(false)
     loadJobs()
 
-    // Reload when extension syncs jobs
-    const handleSyncEvent = () => loadJobs(true)
+    // Reload when extension saves a job (it saves to Supabase now)
+    const handleSyncEvent = () => {
+      setTimeout(loadJobs, 500) // Small delay to let Supabase update
+    }
     window.addEventListener('jobhunt-job-added', handleSyncEvent)
     window.addEventListener('jobhunt-extension-synced', handleSyncEvent)
 
