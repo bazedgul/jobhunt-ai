@@ -50,7 +50,7 @@ const Icons = {
 }
 
 const EXTENSION_DOWNLOAD_URL = '/jobhunt-extension.zip'
-const GITHUB_EXTENSION_URL = 'https://github.com/bazedgul/jobhunt-ai/tree/main/extension'
+const GITHUB_EXTENSION_URL = 'https://github.com/bazedgul/jobhunt-ai/tree/main/dashboard/extension'
 
 function ExtensionPage() {
   const { isDark } = useTheme()

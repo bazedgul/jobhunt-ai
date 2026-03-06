@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Generate Extension Icons</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; background: #1a1a1a; color: white; }
+    canvas { border: 1px solid #333; margin: 10px; }
+    .download-links { margin-top: 20px; }
+    a { color: #00f5ff; margin-right: 20px; }
+  </style>
+</head>
+<body>
+  <h1>JobHunt AI - Icon Generator</h1>
+  <p>Right-click on each canvas and "Save image as..." to download the icons.</p>
+
+  <div>
+    <h3>16x16</h3>
+    <canvas id="icon16" width="16" height="16"></canvas>
+
+    <h3>48x48</h3>
+    <canvas id="icon48" width="48" height="48"></canvas>
+
+    <h3>128x128</h3>
+    <canvas id="icon128" width="128" height="128"></canvas>
+  </div>
+
+  <div class="download-links" id="links"></div>
+
+  <script>
+    function drawIcon(canvas, size) {
+      const ctx = canvas.getContext('2d');
+
+      // Background
+      ctx.fillStyle = '#111113';
+      const radius = size * 0.22;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, size, size, radius);
+      ctx.fill();
+
+      // Gradient text
+      const gradient = ctx.createLinearGradient(0, 0, size, size);
+      gradient.addColorStop(0, '#00f5ff');
+      gradient.addColorStop(1, '#bf5af2');
+
+      ctx.fillStyle = gradient;
+      ctx.font = `bold ${size * 0.45}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('JH', size / 2, size / 2 + size * 0.05);
+
+      return canvas.toDataURL('image/png');
+    }
+
+    // Generate icons
+    const sizes = [16, 48, 128];
+    const linksDiv = document.getElementById('links');
+
+    sizes.forEach(size => {
+      const canvas = document.getElementById('icon' + size);
+      const dataUrl = drawIcon(canvas, size);
+
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `icon${size}.png`;
+      link.textContent = `Download icon${size}.png`;
+      linksDiv.appendChild(link);
+    });
+  </script>
+</body>
+</html>
