@@ -20,6 +20,7 @@ import ResumeBuilderPage from './components/ResumeBuilderPage'
 import InterviewCalendarPage from './components/InterviewCalendarPage'
 import CompanyResearch from './components/CompanyResearch'
 import ReferralNetwork from './components/ReferralNetwork'
+import ExtensionPage from './components/ExtensionPage'
 import SalaryNegotiationModal from './components/SalaryNegotiationModal'
 import NotificationPanel from './components/NotificationPanel'
 import WhatsNewModal from './components/WhatsNewModal'
@@ -1027,6 +1028,10 @@ function AppContent() {
 
             {activeTab === 'referrals' && (
               <ReferralNetwork jobs={jobs} />
+            )}
+
+            {activeTab === 'extension' && (
+              <ExtensionPage />
             )}
           </>
         )}
