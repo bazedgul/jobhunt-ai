@@ -1,0 +1,535 @@
+import { useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { useTheme } from '../context/ThemeContext'
+
+// Icons as SVG components
+const Icons = {
+  dashboard: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="3" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/>
+      <rect x="14" y="14" width="7" height="7" rx="1"/>
+    </svg>
+  ),
+  jobs: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="2" y="7" width="20" height="14" rx="2"/>
+      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+    </svg>
+  ),
+  allJobs: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="8" y1="6" x2="21" y2="6"/>
+      <line x1="8" y1="12" x2="21" y2="12"/>
+      <line x1="8" y1="18" x2="21" y2="18"/>
+      <line x1="3" y1="6" x2="3.01" y2="6"/>
+      <line x1="3" y1="12" x2="3.01" y2="12"/>
+      <line x1="3" y1="18" x2="3.01" y2="18"/>
+    </svg>
+  ),
+  saved: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+    </svg>
+  ),
+  applied: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M22 2L11 13"/>
+      <path d="M22 2l-7 20-4-9-9-4 20-7z"/>
+    </svg>
+  ),
+  interview: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+      <circle cx="9" cy="7" r="4"/>
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+    </svg>
+  ),
+  offers: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+      <polyline points="22 4 12 14.01 9 11.01"/>
+    </svg>
+  ),
+  analytics: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="18" y1="20" x2="18" y2="10"/>
+      <line x1="12" y1="20" x2="12" y2="4"/>
+      <line x1="6" y1="20" x2="6" y2="14"/>
+    </svg>
+  ),
+  insights: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <circle cx="12" cy="12" r="10"/>
+      <line x1="12" y1="16" x2="12" y2="12"/>
+      <line x1="12" y1="8" x2="12.01" y2="8"/>
+    </svg>
+  ),
+  extension: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+    </svg>
+  ),
+  settings: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+  ),
+  admin: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+      <path d="M9 12l2 2 4-4"/>
+    </svg>
+  ),
+  logout: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+      <polyline points="16 17 21 12 16 7"/>
+      <line x1="21" y1="12" x2="9" y2="12"/>
+    </svg>
+  ),
+  sun: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <circle cx="12" cy="12" r="5"/>
+      <line x1="12" y1="1" x2="12" y2="3"/>
+      <line x1="12" y1="21" x2="12" y2="23"/>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+      <line x1="1" y1="12" x2="3" y2="12"/>
+      <line x1="21" y1="12" x2="23" y2="12"/>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+    </svg>
+  ),
+  moon: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  ),
+  chevronDown: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polyline points="6 9 12 15 18 9"/>
+    </svg>
+  ),
+  chevronRight: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polyline points="9 18 15 12 9 6"/>
+    </svg>
+  ),
+}
+
+// Collapsible Menu Section
+const MenuSection = ({ title, icon, children, isOpen, onToggle, activeTab, isDark, badge }) => {
+  const hasActiveChild = children.some(child => child.id === activeTab)
+
+  return (
+    <div className="mb-1">
+      <motion.button
+        onClick={onToggle}
+        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all ${
+          hasActiveChild || isOpen
+            ? isDark
+              ? 'bg-white/5 text-white'
+              : 'bg-black/5 text-gray-900'
+            : isDark
+              ? 'text-gray-400 hover:bg-white/[0.03] hover:text-gray-300'
+              : 'text-gray-500 hover:bg-black/[0.03] hover:text-gray-700'
+        }`}
+        whileTap={{ scale: 0.98 }}
+      >
+        <div className="flex items-center gap-3">
+          <span className={hasActiveChild ? 'text-neon-cyan' : isDark ? 'text-gray-500' : 'text-gray-400'}>
+            {icon}
+          </span>
+          <span className="text-sm font-medium">{title}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {badge !== undefined && badge > 0 && (
+            <span className={`text-xs px-1.5 py-0.5 rounded-md ${
+              isDark ? 'bg-white/10 text-gray-400' : 'bg-black/5 text-gray-500'
+            }`}>
+              {badge}
+            </span>
+          )}
+          <motion.span
+            animate={{ rotate: isOpen ? 180 : 0 }}
+            transition={{ duration: 0.2 }}
+            className={isDark ? 'text-gray-500' : 'text-gray-400'}
+          >
+            {Icons.chevronDown}
+          </motion.span>
+        </div>
+      </motion.button>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="pl-4 mt-1 space-y-0.5">
+              {children}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+// Sub Menu Item
+const SubMenuItem = ({ id, label, icon, count, isActive, onClick, isDark }) => (
+  <motion.button
+    onClick={() => onClick(id)}
+    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-all ${
+      isActive
+        ? isDark
+          ? 'bg-neon-cyan/10 text-neon-cyan'
+          : 'bg-cyan-50 text-cyan-600'
+        : isDark
+          ? 'text-gray-500 hover:bg-white/[0.03] hover:text-gray-400'
+          : 'text-gray-500 hover:bg-black/[0.03] hover:text-gray-600'
+    }`}
+    whileTap={{ scale: 0.98 }}
+  >
+    <div className="flex items-center gap-2.5">
+      <span className={isActive ? 'text-neon-cyan' : isDark ? 'text-gray-600' : 'text-gray-400'}>
+        {icon}
+      </span>
+      <span className="text-sm">{label}</span>
+    </div>
+    {count !== undefined && count > 0 && (
+      <span className={`text-xs px-1.5 py-0.5 rounded-md ${
+        isActive
+          ? 'bg-neon-cyan/20 text-neon-cyan'
+          : isDark ? 'bg-white/5 text-gray-600' : 'bg-black/5 text-gray-400'
+      }`}>
+        {count}
+      </span>
+    )}
+  </motion.button>
+)
+
+// Simple Menu Item (no sub-items)
+const MenuItem = ({ id, label, icon, isActive, onClick, isDark, color }) => (
+  <motion.button
+    onClick={() => onClick(id)}
+    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
+      isActive
+        ? isDark
+          ? 'bg-white/5 text-white'
+          : 'bg-black/5 text-gray-900'
+        : isDark
+          ? 'text-gray-400 hover:bg-white/[0.03] hover:text-gray-300'
+          : 'text-gray-500 hover:bg-black/[0.03] hover:text-gray-700'
+    }`}
+    whileTap={{ scale: 0.98 }}
+  >
+    <span className={isActive ? (color || 'text-neon-cyan') : isDark ? 'text-gray-500' : 'text-gray-400'}>
+      {icon}
+    </span>
+    <span className="text-sm font-medium">{label}</span>
+  </motion.button>
+)
+
+const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSuperAdmin, onSignOut }) => {
+  const { isDark, toggleTheme } = useTheme()
+  const [openSections, setOpenSections] = useState({
+    jobs: true,
+    dashboard: true,
+    aiTools: false
+  })
+  const [showUserMenu, setShowUserMenu] = useState(false)
+
+  const toggleSection = (section) => {
+    setOpenSections(prev => ({ ...prev, [section]: !prev[section] }))
+  }
+
+  // Jobs sub-items
+  const jobsItems = [
+    { id: 'jobs', label: 'All Jobs', icon: Icons.allJobs, count: stats.total },
+    { id: 'saved', label: 'Saved', icon: Icons.saved, count: stats.saved },
+    { id: 'applied', label: 'Applied', icon: Icons.applied, count: stats.applied },
+    { id: 'interview', label: 'Interviews', icon: Icons.interview, count: stats.interview },
+    { id: 'offers', label: 'Offers', icon: Icons.offers, count: stats.offer },
+  ]
+
+  // Dashboard sub-items
+  const dashboardItems = [
+    { id: 'dashboard', label: 'Overview', icon: Icons.dashboard },
+    { id: 'analytics', label: 'Analytics', icon: Icons.analytics },
+  ]
+
+  // AI Tools sub-items
+  const aiToolsItems = [
+    { id: 'skillGap', label: 'Skill Gap', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/>
+      </svg>
+    )},
+    { id: 'marketInsights', label: 'Market Insights', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>
+      </svg>
+    )},
+    { id: 'resumeBuilder', label: 'Resume Builder', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+      </svg>
+    )},
+    { id: 'interviewCalendar', label: 'Interview Calendar', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+        <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
+        <line x1="3" y1="10" x2="21" y2="10"/>
+      </svg>
+    )},
+  ]
+
+  const sidebarClasses = isMobile
+    ? `w-64 h-full backdrop-blur-xl border-r flex flex-col overflow-y-auto transition-colors ${
+        isDark ? 'bg-dark-800 border-white/5' : 'bg-white border-black/5'
+      }`
+    : `w-64 h-screen backdrop-blur-xl border-r flex flex-col fixed left-0 top-0 z-40 transition-colors ${
+        isDark ? 'bg-dark-800/50 border-white/5' : 'bg-white/80 border-black/5'
+      }`
+
+  return (
+    <aside className={sidebarClasses}>
+      {/* Logo */}
+      <div className={`p-5 border-b ${isDark ? 'border-white/5' : 'border-black/5'}`}>
+        <h1 className="text-xl font-semibold tracking-tight">
+          <span className={isDark ? 'text-white' : 'text-gray-900'}>JobHunt</span>
+          <span className="text-neon-cyan ml-0.5">AI</span>
+        </h1>
+        <p className={`text-[11px] mt-0.5 tracking-wide uppercase ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
+          Smart Job Tracker
+        </p>
+      </div>
+
+      {/* Main Menu */}
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        {/* Dashboard Section */}
+        <MenuSection
+          title="Dashboard"
+          icon={Icons.dashboard}
+          isOpen={openSections.dashboard}
+          onToggle={() => toggleSection('dashboard')}
+          activeTab={activeTab}
+          isDark={isDark}
+        >
+          {dashboardItems.map(item => (
+            <SubMenuItem
+              key={item.id}
+              {...item}
+              isActive={activeTab === item.id}
+              onClick={setActiveTab}
+              isDark={isDark}
+            />
+          ))}
+        </MenuSection>
+
+        {/* Jobs Section */}
+        <MenuSection
+          title="Jobs"
+          icon={Icons.jobs}
+          isOpen={openSections.jobs}
+          onToggle={() => toggleSection('jobs')}
+          activeTab={activeTab}
+          isDark={isDark}
+          badge={stats.total}
+        >
+          {jobsItems.map(item => (
+            <SubMenuItem
+              key={item.id}
+              {...item}
+              isActive={activeTab === item.id}
+              onClick={setActiveTab}
+              isDark={isDark}
+            />
+          ))}
+        </MenuSection>
+
+        {/* AI Tools Section */}
+        <MenuSection
+          title="AI Tools"
+          icon={
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/>
+              <circle cx="7.5" cy="14.5" r="1.5"/><circle cx="16.5" cy="14.5" r="1.5"/>
+            </svg>
+          }
+          isOpen={openSections.aiTools}
+          onToggle={() => toggleSection('aiTools')}
+          activeTab={activeTab}
+          isDark={isDark}
+        >
+          {aiToolsItems.map(item => (
+            <SubMenuItem
+              key={item.id}
+              {...item}
+              isActive={activeTab === item.id}
+              onClick={setActiveTab}
+              isDark={isDark}
+            />
+          ))}
+        </MenuSection>
+
+        {/* Admin Panel (if super admin) */}
+        {isSuperAdmin && (
+          <MenuItem
+            id="admin"
+            label="Admin Panel"
+            icon={Icons.admin}
+            isActive={activeTab === 'admin'}
+            onClick={setActiveTab}
+            isDark={isDark}
+            color="text-neon-purple"
+          />
+        )}
+      </nav>
+
+      {/* Bottom Section */}
+      <div className={`p-3 border-t space-y-1 ${isDark ? 'border-white/5' : 'border-black/5'}`}>
+        {/* Theme Toggle */}
+        <motion.button
+          onClick={toggleTheme}
+          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all ${
+            isDark
+              ? 'bg-dark-700/50 hover:bg-dark-600/50'
+              : 'bg-light-200/80 hover:bg-light-300/80'
+          }`}
+          whileTap={{ scale: 0.98 }}
+        >
+          <div className="flex items-center gap-3">
+            <span className={isDark ? 'text-neon-cyan' : 'text-amber-500'}>
+              {isDark ? Icons.moon : Icons.sun}
+            </span>
+            <span className={`text-sm font-medium ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+              {isDark ? 'Dark Mode' : 'Light Mode'}
+            </span>
+          </div>
+          <div className={`w-10 h-5 rounded-full relative transition-colors ${
+            isDark ? 'bg-dark-500' : 'bg-light-300'
+          }`}>
+            <motion.div
+              className={`absolute top-0.5 w-4 h-4 rounded-full ${
+                isDark ? 'bg-neon-cyan' : 'bg-amber-500'
+              }`}
+              animate={{ left: isDark ? '2px' : '22px' }}
+              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+            />
+          </div>
+        </motion.button>
+
+        {/* Extension */}
+        <MenuItem
+          id="extension"
+          label="Extension"
+          icon={Icons.extension}
+          isActive={activeTab === 'extension'}
+          onClick={setActiveTab}
+          isDark={isDark}
+        />
+
+        {/* Settings */}
+        <MenuItem
+          id="settings"
+          label="Settings"
+          icon={Icons.settings}
+          isActive={activeTab === 'settings'}
+          onClick={setActiveTab}
+          isDark={isDark}
+        />
+
+        {/* User Profile Section */}
+        <div className="pt-2">
+          <motion.button
+            onClick={() => setShowUserMenu(!showUserMenu)}
+            className={`w-full p-3 rounded-lg border transition-all ${
+              showUserMenu
+                ? isDark
+                  ? 'bg-white/5 border-white/10'
+                  : 'bg-black/5 border-black/10'
+                : isDark
+                  ? 'bg-white/[0.02] border-white/5 hover:bg-white/5'
+                  : 'bg-black/[0.02] border-black/5 hover:bg-black/5'
+            }`}
+            whileTap={{ scale: 0.98 }}
+          >
+            <div className="flex items-center gap-3">
+              <div className={`w-9 h-9 rounded-lg bg-gradient-to-br from-neon-cyan/20 to-neon-purple/20 border flex items-center justify-center text-sm font-medium ${
+                isDark ? 'border-white/10 text-white' : 'border-black/10 text-gray-900'
+              }`}>
+                {user?.email?.[0]?.toUpperCase() || 'U'}
+              </div>
+              <div className="flex-1 min-w-0 text-left">
+                <p className={`text-sm font-medium truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                  {user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User'}
+                </p>
+                <p className={`text-[11px] truncate ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
+                  {isSuperAdmin ? 'Super Admin' : 'Free Plan'}
+                </p>
+              </div>
+              <motion.span
+                animate={{ rotate: showUserMenu ? 180 : 0 }}
+                transition={{ duration: 0.2 }}
+                className={isDark ? 'text-gray-500' : 'text-gray-400'}
+              >
+                {Icons.chevronDown}
+              </motion.span>
+            </div>
+          </motion.button>
+
+          {/* User Menu Dropdown */}
+          <AnimatePresence>
+            {showUserMenu && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden"
+              >
+                <div className="pt-2 space-y-1">
+                  {/* User Email */}
+                  <div className={`px-3 py-2 rounded-lg text-xs truncate ${
+                    isDark ? 'bg-white/5 text-gray-400' : 'bg-black/5 text-gray-500'
+                  }`}>
+                    {user?.email}
+                  </div>
+
+                  {/* Sign Out */}
+                  <motion.button
+                    onClick={onSignOut}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
+                      isDark
+                        ? 'text-red-400 hover:bg-red-500/10'
+                        : 'text-red-500 hover:bg-red-50'
+                    }`}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <span className="text-red-400">
+                      {Icons.logout}
+                    </span>
+                    <span className="text-sm font-medium">Sign Out</span>
+                  </motion.button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+export default Sidebar

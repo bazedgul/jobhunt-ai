@@ -1,0 +1,426 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Dark Theme Variables (default) */
+:root {
+  --bg-primary: #0a0a0b;
+  --bg-secondary: #111113;
+  --bg-tertiary: #18181b;
+  --bg-card: rgba(255, 255, 255, 0.02);
+  --bg-card-hover: rgba(255, 255, 255, 0.04);
+  --bg-overlay: rgba(255, 255, 255, 0.05);
+  --border-color: rgba(255, 255, 255, 0.05);
+  --border-color-hover: rgba(255, 255, 255, 0.1);
+  --text-primary: #ffffff;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --scrollbar-track: #111113;
+  --input-bg: rgba(255, 255, 255, 0.05);
+  --select-bg: #1a1a1d;
+}
+
+/* Light Theme Variables */
+.light {
+  --bg-primary: #f8fafc;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f1f5f9;
+  --bg-card: rgba(0, 0, 0, 0.02);
+  --bg-card-hover: rgba(0, 0, 0, 0.04);
+  --bg-overlay: rgba(0, 0, 0, 0.05);
+  --border-color: rgba(0, 0, 0, 0.06);
+  --border-color-hover: rgba(0, 0, 0, 0.12);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --scrollbar-track: #e2e8f0;
+  --input-bg: rgba(0, 0, 0, 0.03);
+  --select-bg: #ffffff;
+
+  /* Light mode accent colors (softer, HCI-friendly) */
+  --accent-primary: #0891b2;
+  --accent-secondary: #7c3aed;
+  --accent-success: #059669;
+  --accent-warning: #d97706;
+  --accent-danger: #dc2626;
+}
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  min-height: 100vh;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #00f5ff, #bf5af2);
+  border-radius: 3px;
+}
+
+/* Utilities */
+@layer utilities {
+  .glass {
+    background: var(--bg-overlay);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border-color);
+  }
+
+  .text-gradient {
+    background: linear-gradient(135deg, #00f5ff, #bf5af2);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .neon-glow {
+    box-shadow: 0 0 20px rgba(0, 245, 255, 0.3);
+  }
+
+  /* Theme-aware background utilities */
+  .bg-theme-primary {
+    background-color: var(--bg-primary);
+  }
+
+  .bg-theme-secondary {
+    background-color: var(--bg-secondary);
+  }
+
+  .bg-theme-tertiary {
+    background-color: var(--bg-tertiary);
+  }
+
+  .bg-theme-card {
+    background-color: var(--bg-card);
+  }
+
+  .bg-theme-card-hover:hover {
+    background-color: var(--bg-card-hover);
+  }
+
+  .border-theme {
+    border-color: var(--border-color);
+  }
+
+  .border-theme-hover:hover {
+    border-color: var(--border-color-hover);
+  }
+
+  .text-theme-primary {
+    color: var(--text-primary);
+  }
+
+  .text-theme-secondary {
+    color: var(--text-secondary);
+  }
+
+  .text-theme-muted {
+    color: var(--text-muted);
+  }
+}
+
+/* Filter Select Dropdown Styling */
+.filter-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+}
+
+/* Dark mode select styling */
+.dark .filter-select option,
+:root:not(.light) .filter-select option {
+  background-color: #1a1a1d;
+  color: #ffffff;
+  padding: 8px 12px;
+}
+
+.dark .filter-select option:hover,
+.dark .filter-select option:focus,
+.dark .filter-select option:checked,
+:root:not(.light) .filter-select option:hover,
+:root:not(.light) .filter-select option:focus,
+:root:not(.light) .filter-select option:checked {
+  background-color: #2a2a2d;
+  color: #ffffff;
+}
+
+/* Light mode select styling */
+.light .filter-select option {
+  background-color: #ffffff;
+  color: #1a1a1a;
+  padding: 8px 12px;
+}
+
+.light .filter-select option:hover,
+.light .filter-select option:focus,
+.light .filter-select option:checked {
+  background-color: #f5f5f5;
+  color: #1a1a1a;
+}
+
+/* Global select styling */
+.dark select,
+:root:not(.light) select {
+  color-scheme: dark;
+}
+
+.light select {
+  color-scheme: light;
+}
+
+.dark select option,
+:root:not(.light) select option {
+  background-color: #1a1a1d;
+  color: #ffffff;
+}
+
+.light select option {
+  background-color: #ffffff;
+  color: #1a1a1a;
+}
+
+/* Status colors */
+.status-saved { background-color: rgba(59, 130, 246, 0.2); border-color: #3b82f6; }
+.status-applied { background-color: rgba(245, 158, 11, 0.2); border-color: #f59e0b; }
+.status-interview { background-color: rgba(139, 92, 246, 0.2); border-color: #8b5cf6; }
+.status-offer { background-color: rgba(16, 185, 129, 0.2); border-color: #10b981; }
+.status-rejected { background-color: rgba(239, 68, 68, 0.2); border-color: #ef4444; }
+
+/* Light mode specific adjustments for better contrast */
+.light .status-saved { background-color: rgba(59, 130, 246, 0.15); }
+.light .status-applied { background-color: rgba(245, 158, 11, 0.15); }
+.light .status-interview { background-color: rgba(139, 92, 246, 0.15); }
+.light .status-offer { background-color: rgba(16, 185, 129, 0.15); }
+.light .status-rejected { background-color: rgba(239, 68, 68, 0.15); }
+
+/* ============================================
+   LIGHT MODE HCI-FRIENDLY COLOR OVERRIDES
+   Softer colors that are easy on the eyes
+   ============================================ */
+
+/* Override neon-cyan with softer cyan in light mode */
+.light .text-neon-cyan {
+  color: #0891b2 !important;
+}
+
+.light .bg-neon-cyan {
+  background-color: #0891b2 !important;
+}
+
+.light .border-neon-cyan {
+  border-color: #0891b2 !important;
+}
+
+.light .bg-neon-cyan\/10,
+.light [class*="bg-neon-cyan/10"] {
+  background-color: rgba(8, 145, 178, 0.1) !important;
+}
+
+.light .bg-neon-cyan\/20,
+.light [class*="bg-neon-cyan/20"] {
+  background-color: rgba(8, 145, 178, 0.15) !important;
+}
+
+.light .hover\:bg-neon-cyan\/20:hover {
+  background-color: rgba(8, 145, 178, 0.2) !important;
+}
+
+/* Override neon-purple with softer purple in light mode */
+.light .text-neon-purple {
+  color: #7c3aed !important;
+}
+
+.light .bg-neon-purple\/10,
+.light [class*="bg-neon-purple/10"] {
+  background-color: rgba(124, 58, 237, 0.1) !important;
+}
+
+/* Override neon-green with softer green in light mode */
+.light .text-neon-green {
+  color: #059669 !important;
+}
+
+.light .bg-neon-green\/10,
+.light [class*="bg-neon-green/10"] {
+  background-color: rgba(5, 150, 105, 0.1) !important;
+}
+
+.light .bg-neon-green\/5,
+.light [class*="bg-neon-green/5"] {
+  background-color: rgba(5, 150, 105, 0.08) !important;
+}
+
+/* Override neon-orange with softer orange in light mode */
+.light .text-neon-orange {
+  color: #d97706 !important;
+}
+
+.light .bg-neon-orange\/10,
+.light [class*="bg-neon-orange/10"] {
+  background-color: rgba(217, 119, 6, 0.1) !important;
+}
+
+/* Light mode gradients - softer versions */
+.light .bg-gradient-to-r.from-purple-500\/10.to-cyan-500\/10 {
+  background: linear-gradient(to right, rgba(124, 58, 237, 0.08), rgba(8, 145, 178, 0.08)) !important;
+}
+
+.light .bg-gradient-to-br.from-neon-cyan\/20.to-neon-purple\/20 {
+  background: linear-gradient(to bottom right, rgba(8, 145, 178, 0.15), rgba(124, 58, 237, 0.15)) !important;
+}
+
+/* Light mode scrollbar - softer colors */
+.light ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #0891b2, #7c3aed);
+}
+
+/* Light mode text-gradient - softer */
+.light .text-gradient {
+  background: linear-gradient(135deg, #0891b2, #7c3aed);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Light mode glow - much softer */
+.light .neon-glow {
+  box-shadow: 0 0 15px rgba(8, 145, 178, 0.15);
+}
+
+/* Light mode button hovers - softer feedback */
+.light .hover\:text-neon-cyan:hover {
+  color: #0891b2 !important;
+}
+
+.light .group-hover\:text-neon-cyan {
+  color: #0891b2 !important;
+}
+
+/* Light mode sidebar active states */
+.light [class*="bg-neon-cyan/10"].text-neon-cyan {
+  background-color: rgba(8, 145, 178, 0.08) !important;
+  color: #0891b2 !important;
+}
+
+/* Light mode stat card colors */
+.light .from-neon-cyan\/20 {
+  --tw-gradient-from: rgba(8, 145, 178, 0.12) !important;
+}
+
+.light .to-neon-cyan\/5 {
+  --tw-gradient-to: rgba(8, 145, 178, 0.05) !important;
+}
+
+/* Light mode focus rings - softer */
+.light .focus\:border-neon-cyan\/50:focus {
+  border-color: rgba(8, 145, 178, 0.4) !important;
+}
+
+.light .focus\:ring-neon-cyan:focus {
+  --tw-ring-color: rgba(8, 145, 178, 0.3) !important;
+}
+
+/* Light mode - softer card shadows */
+.light .shadow-sm {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.light .shadow-lg {
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.04), 0 10px 20px rgba(0, 0, 0, 0.06);
+}
+
+.light .shadow-2xl {
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08), 0 20px 40px rgba(0, 0, 0, 0.1);
+}
+
+/* Light mode - improved contrast for tags */
+.light .bg-red-500\/10 { background-color: rgba(220, 38, 38, 0.1) !important; }
+.light .bg-red-500\/20 { background-color: rgba(220, 38, 38, 0.15) !important; }
+.light .text-red-400 { color: #dc2626 !important; }
+
+.light .bg-green-500\/10 { background-color: rgba(5, 150, 105, 0.1) !important; }
+.light .bg-green-500\/20 { background-color: rgba(5, 150, 105, 0.15) !important; }
+.light .text-green-400 { color: #059669 !important; }
+
+.light .bg-purple-500\/10 { background-color: rgba(124, 58, 237, 0.1) !important; }
+.light .bg-purple-500\/20 { background-color: rgba(124, 58, 237, 0.15) !important; }
+.light .text-purple-400 { color: #7c3aed !important; }
+
+.light .bg-yellow-500\/10 { background-color: rgba(202, 138, 4, 0.1) !important; }
+.light .bg-yellow-500\/20 { background-color: rgba(202, 138, 4, 0.15) !important; }
+.light .text-yellow-400 { color: #ca8a04 !important; }
+
+.light .bg-blue-500\/10 { background-color: rgba(37, 99, 235, 0.1) !important; }
+.light .bg-blue-500\/20 { background-color: rgba(37, 99, 235, 0.15) !important; }
+.light .text-blue-400 { color: #2563eb !important; }
+
+.light .bg-orange-500\/10 { background-color: rgba(217, 119, 6, 0.1) !important; }
+.light .bg-orange-500\/20 { background-color: rgba(217, 119, 6, 0.15) !important; }
+.light .text-orange-400 { color: #d97706 !important; }
+
+.light .bg-cyan-500\/10 { background-color: rgba(8, 145, 178, 0.1) !important; }
+.light .text-cyan-400 { color: #0891b2 !important; }
+
+/* Light mode insights/alerts - better contrast */
+.light .bg-yellow-50 { background-color: #fefce8 !important; }
+.light .text-yellow-700 { color: #a16207 !important; }
+
+.light .bg-orange-50 { background-color: #fff7ed !important; }
+.light .text-orange-700 { color: #c2410c !important; }
+
+.light .bg-red-50 { background-color: #fef2f2 !important; }
+.light .text-red-700 { color: #b91c1c !important; }
+
+.light .bg-green-50 { background-color: #f0fdf4 !important; }
+.light .text-green-700 { color: #15803d !important; }
+
+.light .bg-cyan-50 { background-color: #ecfeff !important; }
+.light .text-cyan-700 { color: #0e7490 !important; }
+
+/* Mobile improvements */
+@media (max-width: 1023px) {
+  /* Prevent body scroll when mobile menu is open */
+  body.menu-open {
+    overflow: hidden;
+  }
+
+  /* Ensure proper touch behavior */
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Better scrolling on mobile sidebar */
+  .mobile-sidebar-scroll {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* Ensure grid items are properly aligned on mobile */
+  .col-span-full {
+    grid-column: 1 / -1;
+  }
+}
