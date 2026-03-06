@@ -18,9 +18,13 @@ CREATE TABLE IF NOT EXISTS user_roles (
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- 3. Create index for faster lookups
+-- 3. Add deadline column to jobs table
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS deadline DATE;
+
+-- 4. Create index for faster lookups
 CREATE INDEX IF NOT EXISTS idx_user_roles_user_id ON user_roles(user_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_user_id ON jobs(user_id);
+CREATE INDEX IF NOT EXISTS idx_jobs_deadline ON jobs(deadline);
 
 -- 4. Set up the first super admin (bazedmmii@gmail.com)
 -- Run this AFTER the user signs up for the first time

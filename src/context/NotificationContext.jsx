@@ -15,8 +15,10 @@ export function NotificationProvider({ children }) {
       enabled: true,
       interviewReminders: true,
       followUpReminders: true,
+      deadlineReminders: true,
       dailyDigest: false,
-      reminderHours: 24 // Hours before interview to remind
+      reminderHours: 24, // Hours before interview to remind
+      deadlineReminderDays: 3 // Days before deadline to remind
     }
   })
 
@@ -161,6 +163,40 @@ export function NotificationProvider({ children }) {
               type: 'followup',
               title: 'Follow-up Reminder',
               body: `Time to follow up with ${job.company} about ${job.title}`,
+              data: { jobId: job.id }
+            })
+            localStorage.setItem(key, 'true')
+          }
+        }
+      }
+
+      // Deadline reminders
+      if (settings.deadlineReminders && job.deadline && job.status !== 'rejected' && job.status !== 'offer') {
+        const deadlineDate = new Date(job.deadline)
+        deadlineDate.setHours(0, 0, 0, 0)
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+        const daysUntil = Math.ceil((deadlineDate - today) / (1000 * 60 * 60 * 24))
+        const reminderDays = settings.deadlineReminderDays || 3
+
+        // Remind if deadline is today, tomorrow, or within reminder threshold
+        if (daysUntil >= 0 && daysUntil <= reminderDays) {
+          const key = `deadline_reminder_${job.id}_${deadlineDate.toDateString()}`
+
+          if (!localStorage.getItem(key)) {
+            let urgencyText = ''
+            if (daysUntil === 0) {
+              urgencyText = 'Due TODAY!'
+            } else if (daysUntil === 1) {
+              urgencyText = 'Due tomorrow!'
+            } else {
+              urgencyText = `Due in ${daysUntil} days`
+            }
+
+            addNotification({
+              type: 'deadline',
+              title: 'Application Deadline',
+              body: `${urgencyText} - ${job.title} at ${job.company}`,
               data: { jobId: job.id }
             })
             localStorage.setItem(key, 'true')

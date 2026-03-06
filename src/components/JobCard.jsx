@@ -124,6 +124,23 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
     return 'text-gray-400'
   }
 
+  // Get deadline status
+  const getDeadlineInfo = () => {
+    if (!job.deadline) return null
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const deadlineDate = new Date(job.deadline)
+    deadlineDate.setHours(0, 0, 0, 0)
+    const diffDays = Math.ceil((deadlineDate - today) / (1000 * 60 * 60 * 24))
+
+    if (diffDays < 0) return { text: 'Expired', color: 'bg-red-500/20 text-red-400 border-red-500/30', urgent: false }
+    if (diffDays === 0) return { text: 'Due Today!', color: 'bg-red-500/20 text-red-400 border-red-500/30', urgent: true }
+    if (diffDays <= 3) return { text: `${diffDays}d left`, color: 'bg-orange-500/20 text-orange-400 border-orange-500/30', urgent: true }
+    if (diffDays <= 7) return { text: `${diffDays}d left`, color: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30', urgent: false }
+    return { text: `${diffDays}d left`, color: 'bg-green-500/20 text-green-400 border-green-500/30', urgent: false }
+  }
+
+  const deadlineInfo = getDeadlineInfo()
   const salary = formatSalary(job.salary_min, job.salary_max)
 
   return (
@@ -228,6 +245,18 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
             isDark ? 'bg-white/5 text-gray-400' : 'bg-gray-100 text-gray-500'
           }`}>
             +{job.tags.length - 2}
+          </span>
+        )}
+
+        {/* Deadline Badge */}
+        {deadlineInfo && (
+          <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border ${deadlineInfo.color}`}>
+            {deadlineInfo.urgent && (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+              </svg>
+            )}
+            {deadlineInfo.text}
           </span>
         )}
       </div>

@@ -78,6 +78,7 @@ const JobDetailModal = ({ isOpen, job, onClose, onUpdate }) => {
   const [tags, setTags] = useState([])
   const [newTag, setNewTag] = useState('')
   const [followUpDate, setFollowUpDate] = useState('')
+  const [deadline, setDeadline] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
   useEffect(() => {
@@ -85,6 +86,7 @@ const JobDetailModal = ({ isOpen, job, onClose, onUpdate }) => {
       setNotes(job.notes || '')
       setTags(job.tags || [])
       setFollowUpDate(job.follow_up_date || '')
+      setDeadline(job.deadline || '')
     }
   }, [job])
 
@@ -95,7 +97,8 @@ const JobDetailModal = ({ isOpen, job, onClose, onUpdate }) => {
     await onUpdate(job.id, {
       notes,
       tags,
-      follow_up_date: followUpDate
+      follow_up_date: followUpDate,
+      deadline
     })
     setIsSaving(false)
     onClose()
@@ -129,7 +132,18 @@ const JobDetailModal = ({ isOpen, job, onClose, onUpdate }) => {
     return { text: `In ${Math.abs(days)} days`, color: 'text-green-400' }
   }
 
+  const getDeadlineStatus = () => {
+    if (!deadline) return null
+    const days = getDaysSince(deadline)
+    if (days > 0) return { text: `Expired ${days} days ago`, color: 'text-red-400', urgent: false }
+    if (days === 0) return { text: 'Due Today!', color: 'text-red-400', urgent: true }
+    if (days >= -3) return { text: `${Math.abs(days)} days left`, color: 'text-orange-400', urgent: true }
+    if (days >= -7) return { text: `${Math.abs(days)} days left`, color: 'text-yellow-400', urgent: false }
+    return { text: `${Math.abs(days)} days left`, color: 'text-green-400', urgent: false }
+  }
+
   const followUpStatus = getFollowUpStatus()
+  const deadlineStatus = getDeadlineStatus()
 
   return (
     <AnimatePresence>
@@ -295,6 +309,50 @@ const JobDetailModal = ({ isOpen, job, onClose, onUpdate }) => {
                       {Icons.plus}
                     </button>
                   </div>
+                </div>
+
+                {/* Application Deadline */}
+                <div>
+                  <label className={`flex items-center gap-2 text-sm font-medium mb-3 ${
+                    isDark ? 'text-white' : 'text-gray-900'
+                  }`}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <circle cx="12" cy="12" r="10"/>
+                      <polyline points="12 6 12 12 16 14"/>
+                    </svg>
+                    Application Deadline
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="date"
+                      value={deadline}
+                      onChange={(e) => setDeadline(e.target.value)}
+                      className={`flex-1 px-3 py-2 rounded-lg text-sm border focus:outline-none focus:border-neon-cyan/50 ${
+                        isDark
+                          ? 'bg-white/5 border-white/10 text-white'
+                          : 'bg-gray-50 border-gray-200 text-gray-900'
+                      }`}
+                    />
+                    {deadlineStatus && (
+                      <span className={`text-sm font-medium flex items-center gap-1 ${deadlineStatus.color}`}>
+                        {deadlineStatus.urgent && (
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                          </svg>
+                        )}
+                        {deadlineStatus.text}
+                      </span>
+                    )}
+                  </div>
+                  {deadline && (
+                    <button
+                      onClick={() => setDeadline('')}
+                      className={`mt-2 text-xs ${isDark ? 'text-gray-500 hover:text-gray-400' : 'text-gray-400 hover:text-gray-500'}`}
+                    >
+                      Clear deadline
+                    </button>
+                  )}
                 </div>
 
                 {/* Follow-up Reminder */}

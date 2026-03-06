@@ -9,6 +9,7 @@ import JobDetailModal from './components/JobDetailModal'
 import CoverLetterModal from './components/CoverLetterModal'
 import EmailTemplatesModal from './components/EmailTemplatesModal'
 import ApplicationStreak from './components/ApplicationStreak'
+import UpcomingDeadlines from './components/UpcomingDeadlines'
 import CompanyBlacklistModal, { useBlacklist } from './components/CompanyBlacklist'
 import JobComparisonModal from './components/JobComparisonModal'
 import WeeklyReportModal from './components/WeeklyReportModal'
@@ -759,6 +760,9 @@ function AppContent() {
                     </div>
                   </div>
                 </div>
+
+                {/* Upcoming Deadlines */}
+                <UpcomingDeadlines jobs={jobs} onViewJob={handleViewJob} />
 
                 {/* Comparison Bar for Dashboard */}
                 {selectedForComparison.length > 0 && (
