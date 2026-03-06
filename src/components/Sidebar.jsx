@@ -258,32 +258,12 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
     { id: 'applied', label: 'Applied', icon: Icons.applied, count: stats.applied },
     { id: 'interview', label: 'Interviews', icon: Icons.interview, count: stats.interview },
     { id: 'offers', label: 'Offers', icon: Icons.offers, count: stats.offer },
-    { id: 'interviewCalendar', label: 'Calendar', icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-        <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
-        <line x1="3" y1="10" x2="21" y2="10"/>
-      </svg>
-    )},
-    { id: 'referrals', label: 'Referrals', icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-        <circle cx="9" cy="7" r="4"/>
-        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-      </svg>
-    )},
   ]
 
   // Dashboard sub-items
   const dashboardItems = [
     { id: 'dashboard', label: 'Overview', icon: Icons.dashboard },
     { id: 'analytics', label: 'Analytics', icon: Icons.analytics },
-    { id: 'extension', label: 'Get Extension', icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.452-.968-.908a2.5 2.5 0 0 0-4.76 0c-.166.456-.498.838-.968.908a.98.98 0 0 1-.837-.276l-1.568-1.568a2.5 2.5 0 0 0-4.76 0l-1.568 1.568a.98.98 0 0 1-.837.276c-.47-.07-.802-.452-.968-.908a2.5 2.5 0 0 0-4.76 0"/>
-        <rect x="8" y="8" width="8" height="8" rx="1"/>
-      </svg>
-    )},
   ]
 
   // AI Tools sub-items
@@ -395,6 +375,38 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
             />
           ))}
         </MenuSection>
+
+        {/* Calendar */}
+        <MenuItem
+          id="interviewCalendar"
+          label="Calendar"
+          icon={
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+          }
+          isActive={activeTab === 'interviewCalendar'}
+          onClick={setActiveTab}
+          isDark={isDark}
+        />
+
+        {/* Referrals */}
+        <MenuItem
+          id="referrals"
+          label="Referrals"
+          icon={
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          }
+          isActive={activeTab === 'referrals'}
+          onClick={setActiveTab}
+          isDark={isDark}
+        />
 
         {/* Admin Panel (if super admin) */}
         {isSuperAdmin && (
