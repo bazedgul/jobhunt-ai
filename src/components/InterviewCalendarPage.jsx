@@ -2,11 +2,12 @@ import { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
 
-function InterviewCalendarPage({ jobs, onUpdateJob }) {
+function InterviewCalendarPage({ jobs, onUpdateJob, onViewJob }) {
   const { isDark } = useTheme()
   const [selectedDate, setSelectedDate] = useState(new Date())
   const [showAddModal, setShowAddModal] = useState(false)
-  const [selectedInterview, setSelectedInterview] = useState(null)
+  const [selectedEvent, setSelectedEvent] = useState(null)
+  const [eventFilter, setEventFilter] = useState('all') // 'all', 'interview', 'deadline', 'followup'
   const [newInterview, setNewInterview] = useState({
     jobId: '',
     date: '',
@@ -16,16 +17,56 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
     reminder: true
   })
 
-  // Get interviews from jobs
-  const interviews = useMemo(() => {
-    return jobs
-      .filter(j => j.status === 'interview' || j.interview_date)
-      .map(j => ({
-        ...j,
-        interviewDate: j.interview_date || j.applied_date || j.created_at
-      }))
-      .sort((a, b) => new Date(a.interviewDate) - new Date(b.interviewDate))
+  // Get all events from jobs
+  const allEvents = useMemo(() => {
+    const events = []
+
+    jobs.forEach(job => {
+      // Interview events
+      if (job.interview_date) {
+        events.push({
+          ...job,
+          eventType: 'interview',
+          eventDate: job.interview_date,
+          eventTitle: `Interview: ${job.company}`,
+          eventIcon: '📹',
+          eventColor: 'bg-blue-500'
+        })
+      }
+
+      // Deadline events
+      if (job.deadline && job.status !== 'rejected' && job.status !== 'offer') {
+        events.push({
+          ...job,
+          eventType: 'deadline',
+          eventDate: job.deadline,
+          eventTitle: `Deadline: ${job.company}`,
+          eventIcon: '⏰',
+          eventColor: 'bg-red-500'
+        })
+      }
+
+      // Follow-up events
+      if (job.follow_up_date) {
+        events.push({
+          ...job,
+          eventType: 'followup',
+          eventDate: job.follow_up_date,
+          eventTitle: `Follow-up: ${job.company}`,
+          eventIcon: '📧',
+          eventColor: 'bg-green-500'
+        })
+      }
+    })
+
+    return events.sort((a, b) => new Date(a.eventDate) - new Date(b.eventDate))
   }, [jobs])
+
+  // Filter events based on selection
+  const filteredEvents = useMemo(() => {
+    if (eventFilter === 'all') return allEvents
+    return allEvents.filter(e => e.eventType === eventFilter)
+  }, [allEvents, eventFilter])
 
   // Calendar helpers
   const currentMonth = selectedDate.getMonth()
@@ -50,12 +91,12 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
     setSelectedDate(new Date())
   }
 
-  // Get interviews for a specific date
-  const getInterviewsForDate = (day) => {
+  // Get events for a specific date
+  const getEventsForDate = (day) => {
     const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-    return interviews.filter(interview => {
-      const intDate = new Date(interview.interviewDate).toISOString().split('T')[0]
-      return intDate === dateStr
+    return filteredEvents.filter(event => {
+      const eventDateStr = new Date(event.eventDate).toISOString().split('T')[0]
+      return eventDateStr === dateStr
     })
   }
 
@@ -75,17 +116,27 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
     return date < today
   }
 
-  // Upcoming interviews
-  const upcomingInterviews = useMemo(() => {
+  // Upcoming events (next 7 days)
+  const upcomingEvents = useMemo(() => {
     const now = new Date()
-    return interviews.filter(i => new Date(i.interviewDate) >= now).slice(0, 5)
-  }, [interviews])
+    now.setHours(0, 0, 0, 0)
+    const weekFromNow = new Date(now)
+    weekFromNow.setDate(weekFromNow.getDate() + 7)
 
-  // Past interviews
-  const pastInterviews = useMemo(() => {
-    const now = new Date()
-    return interviews.filter(i => new Date(i.interviewDate) < now).slice(0, 5)
-  }, [interviews])
+    return filteredEvents.filter(e => {
+      const eventDate = new Date(e.eventDate)
+      return eventDate >= now && eventDate <= weekFromNow
+    }).slice(0, 8)
+  }, [filteredEvents])
+
+  // Today's events
+  const todayEvents = useMemo(() => {
+    const today = new Date().toISOString().split('T')[0]
+    return filteredEvents.filter(e => {
+      const eventDate = new Date(e.eventDate).toISOString().split('T')[0]
+      return eventDate === today
+    })
+  }, [filteredEvents])
 
   // Add interview to job
   const handleAddInterview = async () => {
@@ -120,11 +171,10 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
     })
   }
 
-  const interviewTypeColors = {
-    video: 'bg-blue-500',
-    phone: 'bg-green-500',
-    onsite: 'bg-purple-500',
-    technical: 'bg-orange-500'
+  const eventTypeConfig = {
+    interview: { color: 'bg-blue-500', lightColor: 'bg-blue-500/20', textColor: 'text-blue-400', icon: '📹', label: 'Interviews' },
+    deadline: { color: 'bg-red-500', lightColor: 'bg-red-500/20', textColor: 'text-red-400', icon: '⏰', label: 'Deadlines' },
+    followup: { color: 'bg-green-500', lightColor: 'bg-green-500/20', textColor: 'text-green-400', icon: '📧', label: 'Follow-ups' }
   }
 
   const interviewTypeIcons = {
@@ -134,28 +184,151 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
     technical: '💻'
   }
 
+  // Stats
+  const stats = useMemo(() => {
+    const now = new Date()
+    now.setHours(0, 0, 0, 0)
+
+    return {
+      totalInterviews: allEvents.filter(e => e.eventType === 'interview').length,
+      upcomingInterviews: allEvents.filter(e => e.eventType === 'interview' && new Date(e.eventDate) >= now).length,
+      urgentDeadlines: allEvents.filter(e => {
+        if (e.eventType !== 'deadline') return false
+        const days = Math.ceil((new Date(e.eventDate) - now) / (1000 * 60 * 60 * 24))
+        return days >= 0 && days <= 3
+      }).length,
+      pendingFollowups: allEvents.filter(e => e.eventType === 'followup' && new Date(e.eventDate) <= now).length
+    }
+  }, [allEvents])
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className={`text-xl font-semibold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-            Interview Calendar
+            Unified Calendar
           </h1>
           <p className={`text-sm ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-            Track and manage your upcoming interviews
+            Track interviews, deadlines, and follow-ups in one place
           </p>
         </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          disabled={jobs.length === 0}
-          className="px-4 py-2 bg-neon-cyan text-black rounded-lg text-sm font-medium hover:bg-neon-cyan/80 transition-colors disabled:opacity-50 flex items-center gap-2"
+        <div className="flex items-center gap-2">
+          {/* Event Filter */}
+          <div className={`flex items-center rounded-lg border overflow-hidden ${
+            isDark ? 'bg-white/5 border-white/10' : 'bg-gray-50 border-black/10'
+          }`}>
+            {[
+              { key: 'all', label: 'All' },
+              { key: 'interview', label: '📹' },
+              { key: 'deadline', label: '⏰' },
+              { key: 'followup', label: '📧' }
+            ].map(filter => (
+              <button
+                key={filter.key}
+                onClick={() => setEventFilter(filter.key)}
+                className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                  eventFilter === filter.key
+                    ? isDark
+                      ? 'bg-neon-cyan/20 text-neon-cyan'
+                      : 'bg-cyan-100 text-cyan-700'
+                    : isDark
+                      ? 'text-gray-400 hover:text-white'
+                      : 'text-gray-500 hover:text-gray-900'
+                }`}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setShowAddModal(true)}
+            disabled={jobs.length === 0}
+            className="px-4 py-2 bg-neon-cyan text-black rounded-lg text-sm font-medium hover:bg-neon-cyan/80 transition-colors disabled:opacity-50 flex items-center gap-2"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            Add Event
+          </button>
+        </div>
+      </div>
+
+      {/* Today's Events Alert */}
+      {todayEvents.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`p-4 rounded-xl border ${
+            isDark ? 'bg-neon-cyan/5 border-neon-cyan/20' : 'bg-cyan-50 border-cyan-200'
+          }`}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-          </svg>
-          Add Interview
-        </button>
+          <div className="flex items-center gap-3">
+            <span className="text-2xl">📅</span>
+            <div className="flex-1">
+              <h3 className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                Today's Events ({todayEvents.length})
+              </h3>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {todayEvents.map((event, idx) => (
+                  <span
+                    key={idx}
+                    onClick={() => onViewJob?.(event)}
+                    className={`px-2 py-1 rounded text-xs cursor-pointer transition-colors ${
+                      eventTypeConfig[event.eventType].lightColor
+                    } ${eventTypeConfig[event.eventType].textColor}`}
+                  >
+                    {eventTypeConfig[event.eventType].icon} {event.company}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Quick Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className={`p-4 rounded-xl border ${isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5'}`}>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-blue-400">📹</span>
+            <span className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Interviews</span>
+          </div>
+          <div className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
+            {stats.upcomingInterviews}
+            <span className={`text-xs font-normal ml-1 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>upcoming</span>
+          </div>
+        </div>
+        <div className={`p-4 rounded-xl border ${isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5'}`}>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-red-400">⏰</span>
+            <span className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Urgent Deadlines</span>
+          </div>
+          <div className={`text-xl font-bold ${stats.urgentDeadlines > 0 ? 'text-red-400' : isDark ? 'text-white' : 'text-gray-900'}`}>
+            {stats.urgentDeadlines}
+            <span className={`text-xs font-normal ml-1 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>within 3 days</span>
+          </div>
+        </div>
+        <div className={`p-4 rounded-xl border ${isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5'}`}>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-green-400">📧</span>
+            <span className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Follow-ups</span>
+          </div>
+          <div className={`text-xl font-bold ${stats.pendingFollowups > 0 ? 'text-orange-400' : isDark ? 'text-white' : 'text-gray-900'}`}>
+            {stats.pendingFollowups}
+            <span className={`text-xs font-normal ml-1 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>pending</span>
+          </div>
+        </div>
+        <div className={`p-4 rounded-xl border ${isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5'}`}>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-neon-purple">📊</span>
+            <span className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Total Events</span>
+          </div>
+          <div className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
+            {filteredEvents.length}
+            <span className={`text-xs font-normal ml-1 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>tracked</span>
+          </div>
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
@@ -225,18 +398,18 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
               {/* Days of month */}
               {Array.from({ length: daysInMonth }).map((_, i) => {
                 const day = i + 1
-                const dayInterviews = getInterviewsForDate(day)
-                const hasInterview = dayInterviews.length > 0
+                const dayEvents = getEventsForDate(day)
+                const hasEvents = dayEvents.length > 0
 
                 return (
                   <motion.div
                     key={day}
                     whileHover={{ scale: 1.05 }}
-                    onClick={() => hasInterview && setSelectedInterview(dayInterviews[0])}
+                    onClick={() => hasEvents && setSelectedEvent(dayEvents[0])}
                     className={`aspect-square p-1 rounded-lg transition-colors relative ${
                       isToday(day)
                         ? 'bg-neon-cyan/10 border border-neon-cyan/30'
-                        : hasInterview
+                        : hasEvents
                           ? isDark
                             ? 'bg-white/5 hover:bg-white/10 cursor-pointer'
                             : 'bg-gray-50 hover:bg-gray-100 cursor-pointer'
@@ -248,24 +421,23 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
                     <div className={`text-xs text-center font-medium ${
                       isToday(day)
                         ? 'text-neon-cyan'
-                        : hasInterview
+                        : hasEvents
                           ? isDark ? 'text-white' : 'text-gray-900'
                           : isDark ? 'text-gray-400' : 'text-gray-600'
                     }`}>
                       {day}
                     </div>
-                    {hasInterview && (
+                    {hasEvents && (
                       <div className="flex justify-center gap-0.5 mt-1 flex-wrap">
-                        {dayInterviews.slice(0, 3).map((interview, idx) => (
+                        {dayEvents.slice(0, 3).map((event, idx) => (
                           <div
                             key={idx}
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              interviewTypeColors[interview.interview_type] || 'bg-neon-purple'
-                            }`}
+                            className={`w-1.5 h-1.5 rounded-full ${eventTypeConfig[event.eventType].color}`}
+                            title={event.eventTitle}
                           />
                         ))}
-                        {dayInterviews.length > 3 && (
-                          <span className="text-[8px] text-gray-500">+{dayInterviews.length - 3}</span>
+                        {dayEvents.length > 3 && (
+                          <span className="text-[8px] text-gray-500">+{dayEvents.length - 3}</span>
                         )}
                       </div>
                     )}
@@ -277,63 +449,78 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
 
           {/* Legend */}
           <div className={`px-4 pb-4 flex flex-wrap gap-4 text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-            {Object.entries(interviewTypeColors).map(([type, color]) => (
+            {Object.entries(eventTypeConfig).map(([type, config]) => (
               <div key={type} className="flex items-center gap-1.5">
-                <div className={`w-2 h-2 rounded-full ${color}`} />
-                <span className="capitalize">{type}</span>
+                <div className={`w-2 h-2 rounded-full ${config.color}`} />
+                <span>{config.label}</span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Upcoming & Past Interviews */}
+        {/* Upcoming Events Sidebar */}
         <div className="space-y-4">
-          {/* Upcoming */}
+          {/* Upcoming Events */}
           <div className={`rounded-xl border overflow-hidden ${
             isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
           }`}>
             <div className={`p-4 border-b ${isDark ? 'border-white/5' : 'border-black/5'}`}>
               <h3 className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                Upcoming Interviews
+                Next 7 Days
               </h3>
             </div>
-            <div className="p-2">
-              {upcomingInterviews.length === 0 ? (
+            <div className="p-2 max-h-96 overflow-y-auto">
+              {upcomingEvents.length === 0 ? (
                 <div className={`p-4 text-center text-sm ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
-                  No upcoming interviews
+                  No upcoming events this week
                 </div>
               ) : (
                 <div className="space-y-1">
-                  {upcomingInterviews.map(interview => (
+                  {upcomingEvents.map((event, idx) => (
                     <motion.div
-                      key={interview.id}
+                      key={`${event.id}-${event.eventType}-${idx}`}
                       whileHover={{ scale: 1.01 }}
-                      onClick={() => setSelectedInterview(interview)}
+                      onClick={() => onViewJob?.(event)}
                       className={`p-3 rounded-lg cursor-pointer transition-colors ${
                         isDark ? 'hover:bg-white/5' : 'hover:bg-gray-50'
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        <span className="text-lg">
-                          {interviewTypeIcons[interview.interview_type] || '📅'}
-                        </span>
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                          eventTypeConfig[event.eventType].lightColor
+                        }`}>
+                          <span className="text-sm">
+                            {eventTypeConfig[event.eventType].icon}
+                          </span>
+                        </div>
                         <div className="flex-1 min-w-0">
                           <p className={`text-sm font-medium truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                            {interview.company}
+                            {event.company}
                           </p>
                           <p className={`text-xs truncate ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                            {interview.title}
+                            {event.title}
                           </p>
-                          <p className={`text-xs mt-1 ${isDark ? 'text-neon-cyan' : 'text-cyan-600'}`}>
-                            {new Date(interview.interviewDate).toLocaleDateString('en-US', {
+                          <p className={`text-xs mt-1 ${eventTypeConfig[event.eventType].textColor}`}>
+                            {new Date(event.eventDate).toLocaleDateString('en-US', {
                               weekday: 'short',
                               month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit'
+                              day: 'numeric'
                             })}
+                            {event.eventType === 'interview' && (
+                              <span className="ml-1">
+                                {new Date(event.eventDate).toLocaleTimeString('en-US', {
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })}
+                              </span>
+                            )}
                           </p>
                         </div>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded capitalize ${
+                          eventTypeConfig[event.eventType].lightColor
+                        } ${eventTypeConfig[event.eventType].textColor}`}>
+                          {event.eventType}
+                        </span>
                       </div>
                     </motion.div>
                   ))}
@@ -342,72 +529,54 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
             </div>
           </div>
 
-          {/* Past */}
-          <div className={`rounded-xl border overflow-hidden ${
-            isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
-          }`}>
-            <div className={`p-4 border-b ${isDark ? 'border-white/5' : 'border-black/5'}`}>
-              <h3 className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                Past Interviews
-              </h3>
-            </div>
-            <div className="p-2">
-              {pastInterviews.length === 0 ? (
-                <div className={`p-4 text-center text-sm ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
-                  No past interviews
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {pastInterviews.map(interview => (
-                    <div
-                      key={interview.id}
-                      className={`p-3 rounded-lg ${isDark ? 'opacity-60' : 'opacity-70'}`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <span className="text-lg opacity-50">
-                          {interviewTypeIcons[interview.interview_type] || '📅'}
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <p className={`text-sm truncate ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                            {interview.company}
-                          </p>
-                          <p className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
-                            {new Date(interview.interviewDate).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <span className={`text-xs px-2 py-0.5 rounded ${
-                          interview.status === 'offer'
-                            ? 'bg-neon-green/10 text-neon-green'
-                            : interview.status === 'rejected'
-                              ? 'bg-red-500/10 text-red-400'
-                              : isDark ? 'bg-white/5 text-gray-500' : 'bg-gray-100 text-gray-500'
-                        }`}>
-                          {interview.status}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Stats */}
+          {/* Quick Add Buttons */}
           <div className={`rounded-xl p-4 border ${
             isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
           }`}>
             <h3 className={`text-sm font-medium mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Interview Stats
+              Quick Actions
             </h3>
-            <div className="grid grid-cols-2 gap-3">
-              <div className={`p-3 rounded-lg ${isDark ? 'bg-white/5' : 'bg-gray-50'}`}>
-                <div className="text-xl font-bold text-neon-cyan">{upcomingInterviews.length}</div>
-                <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Upcoming</div>
-              </div>
-              <div className={`p-3 rounded-lg ${isDark ? 'bg-white/5' : 'bg-gray-50'}`}>
-                <div className="text-xl font-bold text-neon-purple">{interviews.length}</div>
-                <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Total</div>
-              </div>
+            <div className="space-y-2">
+              <button
+                onClick={() => setShowAddModal(true)}
+                disabled={jobs.length === 0}
+                className={`w-full p-3 rounded-lg text-left flex items-center gap-3 transition-colors ${
+                  isDark ? 'bg-blue-500/10 hover:bg-blue-500/20' : 'bg-blue-50 hover:bg-blue-100'
+                } disabled:opacity-50`}
+              >
+                <span className="text-lg">📹</span>
+                <span className={`text-sm ${isDark ? 'text-blue-400' : 'text-blue-600'}`}>Schedule Interview</span>
+              </button>
+              <button
+                onClick={() => {
+                  // Find a job without deadline
+                  const jobWithoutDeadline = jobs.find(j => !j.deadline && j.status !== 'rejected' && j.status !== 'offer')
+                  if (jobWithoutDeadline && onViewJob) {
+                    onViewJob(jobWithoutDeadline)
+                  }
+                }}
+                className={`w-full p-3 rounded-lg text-left flex items-center gap-3 transition-colors ${
+                  isDark ? 'bg-red-500/10 hover:bg-red-500/20' : 'bg-red-50 hover:bg-red-100'
+                }`}
+              >
+                <span className="text-lg">⏰</span>
+                <span className={`text-sm ${isDark ? 'text-red-400' : 'text-red-600'}`}>Set Deadline</span>
+              </button>
+              <button
+                onClick={() => {
+                  // Find a job that needs follow-up
+                  const jobForFollowup = jobs.find(j => j.status === 'applied' && !j.follow_up_date)
+                  if (jobForFollowup && onViewJob) {
+                    onViewJob(jobForFollowup)
+                  }
+                }}
+                className={`w-full p-3 rounded-lg text-left flex items-center gap-3 transition-colors ${
+                  isDark ? 'bg-green-500/10 hover:bg-green-500/20' : 'bg-green-50 hover:bg-green-100'
+                }`}
+              >
+                <span className="text-lg">📧</span>
+                <span className={`text-sm ${isDark ? 'text-green-400' : 'text-green-600'}`}>Schedule Follow-up</span>
+              </button>
             </div>
           </div>
         </div>
@@ -567,15 +736,15 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
         )}
       </AnimatePresence>
 
-      {/* Interview Detail Modal */}
+      {/* Event Detail Modal */}
       <AnimatePresence>
-        {selectedInterview && (
+        {selectedEvent && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-            onClick={() => setSelectedInterview(null)}
+            onClick={() => setSelectedEvent(null)}
           >
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
@@ -589,20 +758,24 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
               <div className={`p-4 border-b ${isDark ? 'border-white/5' : 'border-black/5'}`}>
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <span className="text-3xl">
-                      {interviewTypeIcons[selectedInterview.interview_type] || '📅'}
-                    </span>
+                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${
+                      eventTypeConfig[selectedEvent.eventType].lightColor
+                    }`}>
+                      <span className="text-2xl">
+                        {eventTypeConfig[selectedEvent.eventType].icon}
+                      </span>
+                    </div>
                     <div>
                       <h3 className={`text-lg font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                        {selectedInterview.company}
+                        {selectedEvent.company}
                       </h3>
                       <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                        {selectedInterview.title}
+                        {selectedEvent.title}
                       </p>
                     </div>
                   </div>
                   <button
-                    onClick={() => setSelectedInterview(null)}
+                    onClick={() => setSelectedEvent(null)}
                     className={`p-1 rounded-lg transition-colors ${
                       isDark ? 'hover:bg-white/10 text-gray-400' : 'hover:bg-gray-100 text-gray-500'
                     }`}
@@ -616,63 +789,53 @@ function InterviewCalendarPage({ jobs, onUpdateJob }) {
               <div className="p-4 space-y-4">
                 <div className={`p-3 rounded-lg ${isDark ? 'bg-white/5' : 'bg-gray-50'}`}>
                   <div className="flex items-center gap-2 mb-1">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-neon-cyan">
-                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-                      <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
-                      <line x1="3" y1="10" x2="21" y2="10"/>
-                    </svg>
-                    <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Date & Time</span>
+                    <span className={eventTypeConfig[selectedEvent.eventType].textColor}>
+                      {eventTypeConfig[selectedEvent.eventType].icon}
+                    </span>
+                    <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                      {selectedEvent.eventType === 'interview' ? 'Interview Date' :
+                       selectedEvent.eventType === 'deadline' ? 'Application Deadline' : 'Follow-up Date'}
+                    </span>
                   </div>
                   <p className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                    {new Date(selectedInterview.interviewDate).toLocaleDateString('en-US', {
+                    {new Date(selectedEvent.eventDate).toLocaleDateString('en-US', {
                       weekday: 'long',
                       year: 'numeric',
                       month: 'long',
                       day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit'
+                      ...(selectedEvent.eventType === 'interview' ? { hour: '2-digit', minute: '2-digit' } : {})
                     })}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className={`p-3 rounded-lg ${isDark ? 'bg-white/5' : 'bg-gray-50'}`}>
-                    <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Type</span>
-                    <p className={`text-sm font-medium capitalize ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                      {selectedInterview.interview_type || 'Video Call'}
+                    <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Event Type</span>
+                    <p className={`text-sm font-medium capitalize ${eventTypeConfig[selectedEvent.eventType].textColor}`}>
+                      {selectedEvent.eventType}
                     </p>
                   </div>
                   <div className={`p-3 rounded-lg ${isDark ? 'bg-white/5' : 'bg-gray-50'}`}>
-                    <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Status</span>
+                    <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Job Status</span>
                     <p className={`text-sm font-medium capitalize ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                      {selectedInterview.status}
+                      {selectedEvent.status}
                     </p>
                   </div>
                 </div>
 
-                {selectedInterview.interview_notes && (
-                  <div className={`p-3 rounded-lg ${isDark ? 'bg-white/5' : 'bg-gray-50'}`}>
-                    <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Notes</span>
-                    <p className={`text-sm mt-1 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                      {selectedInterview.interview_notes}
-                    </p>
-                  </div>
-                )}
-
-                {selectedInterview.url && (
-                  <a
-                    href={selectedInterview.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 p-3 rounded-lg bg-neon-cyan/10 text-neon-cyan hover:bg-neon-cyan/20 transition-colors"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                      <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
-                    </svg>
-                    <span className="text-sm font-medium">View Job Posting</span>
-                  </a>
-                )}
+                <button
+                  onClick={() => {
+                    onViewJob?.(selectedEvent)
+                    setSelectedEvent(null)
+                  }}
+                  className="w-full flex items-center justify-center gap-2 p-3 rounded-lg bg-neon-cyan/10 text-neon-cyan hover:bg-neon-cyan/20 transition-colors"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <span className="text-sm font-medium">View Job Details</span>
+                </button>
               </div>
             </motion.div>
           </motion.div>

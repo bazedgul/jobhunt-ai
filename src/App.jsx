@@ -1011,7 +1011,7 @@ function AppContent() {
             )}
 
             {activeTab === 'interviewCalendar' && (
-              <InterviewCalendarPage jobs={jobs} onUpdateJob={handleUpdateJob} />
+              <InterviewCalendarPage jobs={jobs} onUpdateJob={handleUpdateJob} onViewJob={handleViewJob} />
             )}
           </>
         )}
