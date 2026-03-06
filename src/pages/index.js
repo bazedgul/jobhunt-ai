@@ -2,6 +2,7 @@ export { default as DashboardPage } from './DashboardPage'
 export { default as JobsListPage } from './JobsListPage'
 export { default as SettingsPage } from './SettingsPage'
 export { default as AnalyticsPage } from './AnalyticsPage'
+export { default as LandingPage } from './LandingPage'
 
 // Re-export from components (these will be moved later)
 export { default as SkillGapPage } from '../components/SkillGapPage'

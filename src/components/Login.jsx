@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 
-const Login = ({ onForgotPassword }) => {
+const Login = ({ onForgotPassword, onBack }) => {
   const { isDark, toggleTheme } = useTheme()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -69,6 +69,21 @@ const Login = ({ onForgotPassword }) => {
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md"
       >
+        {/* Back Button */}
+        {onBack && (
+          <button
+            onClick={onBack}
+            className={`mb-6 flex items-center gap-2 text-sm transition-colors ${
+              isDark ? 'text-gray-400 hover:text-white' : 'text-gray-500 hover:text-gray-900'
+            }`}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+            Back to Home
+          </button>
+        )}
+
         {/* Logo */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold">

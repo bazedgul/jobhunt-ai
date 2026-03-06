@@ -27,6 +27,7 @@ import {
   CalendarPage,
   ExtensionPage,
   ReferralsPage,
+  LandingPage,
 } from './pages'
 
 // Auth Components
@@ -356,7 +357,7 @@ function AppContent() {
 function AuthWrapper() {
   const { user, loading } = useAuth()
   const { isDark } = useTheme()
-  const [authView, setAuthView] = useState('login')
+  const [authView, setAuthView] = useState('landing') // 'landing', 'login', 'forgot'
 
   if (loading) {
     return (
@@ -373,7 +374,11 @@ function AuthWrapper() {
     if (authView === 'forgot') {
       return <ForgotPassword onBackToLogin={() => setAuthView('login')} />
     }
-    return <Login onForgotPassword={() => setAuthView('forgot')} />
+    if (authView === 'login') {
+      return <Login onForgotPassword={() => setAuthView('forgot')} onBack={() => setAuthView('landing')} />
+    }
+    // Show Landing Page by default
+    return <LandingPage onGetStarted={(type) => setAuthView('login')} />
   }
 
   return <AppContent />
