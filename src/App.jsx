@@ -19,6 +19,7 @@ import MarketInsightsPage from './components/MarketInsightsPage'
 import ResumeBuilderPage from './components/ResumeBuilderPage'
 import InterviewCalendarPage from './components/InterviewCalendarPage'
 import CompanyResearch from './components/CompanyResearch'
+import ReferralNetwork from './components/ReferralNetwork'
 import SalaryNegotiationModal from './components/SalaryNegotiationModal'
 import NotificationPanel from './components/NotificationPanel'
 import WhatsNewModal from './components/WhatsNewModal'
@@ -1022,6 +1023,10 @@ function AppContent() {
 
             {activeTab === 'interviewCalendar' && (
               <InterviewCalendarPage jobs={jobs} onUpdateJob={handleUpdateJob} onViewJob={handleViewJob} />
+            )}
+
+            {activeTab === 'referrals' && (
+              <ReferralNetwork jobs={jobs} />
             )}
           </>
         )}
