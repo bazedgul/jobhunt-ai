@@ -181,9 +181,20 @@ function AppContent() {
       const { data, error } = await jobsApi.getAll(user.id)
       if (!error && data && data.length > 0) {
         // Merge Supabase and local jobs
-        const allUrls = new Set(data.map(j => j.url))
-        const newLocalJobs = localJobs.filter(j => !allUrls.has(j.url))
-        setJobs([...newLocalJobs, ...data])
+        const supabaseUrls = new Set(data.map(j => j.url))
+        const localUrls = new Set(localJobs.map(j => j.url))
+
+        // Jobs in local but not in Supabase
+        const newLocalJobs = localJobs.filter(j => !supabaseUrls.has(j.url))
+
+        // Jobs in Supabase but not in local
+        const newSupabaseJobs = data.filter(j => !localUrls.has(j.url))
+
+        const mergedJobs = [...newLocalJobs, ...data]
+        setJobs(mergedJobs)
+
+        // IMPORTANT: Save merged jobs to localStorage for extension sync
+        localStorage.setItem('jobhunt_jobs', JSON.stringify(mergedJobs))
       } else {
         // Use localStorage jobs, empty array if none (no mockJobs fallback)
         setJobs(localJobs)
