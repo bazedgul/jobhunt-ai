@@ -51,6 +51,15 @@ export const AuthProvider = ({ children }) => {
       return
     }
 
+    // Clean up OAuth tokens from URL (after Google/OAuth login)
+    const cleanupAuthUrl = () => {
+      if (window.location.hash && window.location.hash.includes('access_token')) {
+        // Remove the hash from URL without page reload
+        const cleanUrl = window.location.pathname + window.location.search
+        window.history.replaceState(null, '', cleanUrl || '/')
+      }
+    }
+
     // Get initial session
     const initAuth = async () => {
       try {
@@ -64,6 +73,8 @@ export const AuthProvider = ({ children }) => {
 
         if (session?.user) {
           setUser(session.user)
+          // Clean up URL after successful OAuth login
+          cleanupAuthUrl()
           // Check super admin by email first
           if (session.user.email === 'bazedmmii@gmail.com') {
             setUserRole('super_admin')
@@ -86,6 +97,10 @@ export const AuthProvider = ({ children }) => {
       async (event, session) => {
         if (session?.user) {
           setUser(session.user)
+          // Clean up URL after OAuth login
+          if (event === 'SIGNED_IN') {
+            cleanupAuthUrl()
+          }
           // Check super admin by email first
           if (session.user.email === 'bazedmmii@gmail.com') {
             setUserRole('super_admin')
