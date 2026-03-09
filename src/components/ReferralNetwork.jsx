@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import UpgradeModal from './UpgradeModal'
 
 const Icons = {
   users: (
@@ -102,11 +104,13 @@ const STORAGE_KEY = 'jobhunt_referrals'
 
 function ReferralNetwork({ jobs }) {
   const { isDark } = useTheme()
+  const { shouldShowUpgrade } = useSubscription()
   const [referrals, setReferrals] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [filterCompany, setFilterCompany] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [editingReferral, setEditingReferral] = useState(null)
   const [newReferral, setNewReferral] = useState({
     name: '',
@@ -235,7 +239,13 @@ function ReferralNetwork({ jobs }) {
           </p>
         </div>
         <button
-          onClick={() => setShowAddModal(true)}
+          onClick={() => {
+            if (shouldShowUpgrade('referrals')) {
+              setShowUpgradeModal(true)
+            } else {
+              setShowAddModal(true)
+            }
+          }}
           className="px-4 py-2 bg-neon-cyan text-black rounded-lg text-sm font-medium hover:bg-neon-cyan/80 transition-colors flex items-center gap-2"
         >
           {Icons.userPlus}
@@ -726,6 +736,13 @@ function ReferralNetwork({ jobs }) {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Upgrade Modal */}
+      <UpgradeModal
+        isOpen={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        feature="referrals"
+      />
     </div>
   )
 }

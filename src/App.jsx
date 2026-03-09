@@ -8,6 +8,9 @@ import { useTheme } from './context/ThemeContext'
 
 // Hooks
 import { useJobs, useModals, useComparison } from './hooks'
+import { SubscriptionProvider, useSubscription } from './hooks/useSubscription.jsx'
+import { UserProfileProvider } from './context/UserProfileContext'
+import { ToastProvider } from './components/Toast'
 
 // Layout Components
 import Sidebar from './components/Sidebar'
@@ -31,13 +34,16 @@ import {
 } from './pages'
 
 // Auth Components
-import Login from './components/Login'
+import AuthPage from './components/AuthPage'
 import ForgotPassword from './components/ForgotPassword'
-import AdminPanel from './components/AdminPanel'
+import SuperAdminPanel from './components/SuperAdminPanel'
 import ProtectedRoute from './components/ProtectedRoute'
+import SubscriptionSuccessModal from './components/SubscriptionSuccessModal'
+import PlanBadge from './components/PlanBadge'
+import Onboarding from './components/Onboarding'
 
 // Lib
-import { isSupabaseConfigured } from './lib/supabase'
+import { supabase, isSupabaseConfigured } from './lib/supabase'
 
 // ============================================
 // App Content Component
@@ -45,6 +51,7 @@ import { isSupabaseConfigured } from './lib/supabase'
 function AppContent() {
   const { isDark, toggleTheme } = useTheme()
   const { user, isSuperAdmin, signOut } = useAuth()
+  const { planChanged, acknowledgePlanChange, subscription } = useSubscription()
 
   // Custom Hooks
   const jobsHook = useJobs()
@@ -243,7 +250,7 @@ function AppContent() {
         {/* Admin Panel */}
         {activeTab === 'admin' && (
           <ProtectedRoute requireAdmin>
-            <AdminPanel />
+            <SuperAdminPanel />
           </ProtectedRoute>
         )}
 
@@ -269,6 +276,8 @@ function AppContent() {
                     Demo Mode
                   </div>
                 )}
+                {/* Plan Badge */}
+                <PlanBadge />
                 {user && (
                   <div className="hidden sm:block px-3 py-1.5 bg-neon-cyan/10 border border-neon-cyan/20 rounded-lg text-neon-cyan text-xs truncate max-w-[200px]">
                     {user.email}
@@ -345,6 +354,14 @@ function AppContent() {
         comparison={comparison}
       />
 
+      {/* Subscription Success Modal */}
+      <SubscriptionSuccessModal
+        isOpen={planChanged.changed}
+        onClose={acknowledgePlanChange}
+        newPlan={planChanged.to}
+        previousPlan={planChanged.from}
+      />
+
       {/* Mobile Bottom Nav */}
       <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />
     </div>
@@ -358,6 +375,35 @@ function AuthWrapper() {
   const { user, loading } = useAuth()
   const { isDark } = useTheme()
   const [authView, setAuthView] = useState('landing') // 'landing', 'login', 'forgot'
+  const [showOnboarding, setShowOnboarding] = useState(false)
+  const [onboardingChecked, setOnboardingChecked] = useState(false)
+
+  // Check if user needs onboarding
+  useEffect(() => {
+    const checkOnboarding = async () => {
+      if (user && !onboardingChecked) {
+        try {
+          const { data } = await supabase
+            .from('user_profiles')
+            .select('onboarding_complete')
+            .eq('user_id', user.id)
+            .single()
+
+          // Show onboarding if profile doesn't exist or onboarding not complete
+          if (!data || !data.onboarding_complete) {
+            setShowOnboarding(true)
+          }
+        } catch (error) {
+          // If error (like table not found), show onboarding
+          console.log('Onboarding check:', error)
+          setShowOnboarding(true)
+        }
+        setOnboardingChecked(true)
+      }
+    }
+
+    checkOnboarding()
+  }, [user, onboardingChecked])
 
   if (loading) {
     return (
@@ -375,10 +421,27 @@ function AuthWrapper() {
       return <ForgotPassword onBackToLogin={() => setAuthView('login')} />
     }
     if (authView === 'login') {
-      return <Login onForgotPassword={() => setAuthView('forgot')} onBack={() => setAuthView('landing')} />
+      return <AuthPage onForgotPassword={() => setAuthView('forgot')} onBack={() => setAuthView('landing')} />
     }
     // Show Landing Page by default
     return <LandingPage onGetStarted={(type) => setAuthView('login')} />
+  }
+
+  // Show onboarding for new users
+  if (showOnboarding) {
+    return <Onboarding onComplete={() => setShowOnboarding(false)} />
+  }
+
+  // Wait for onboarding check
+  if (!onboardingChecked) {
+    return (
+      <div className={`min-h-screen flex items-center justify-center ${isDark ? 'bg-dark-900' : 'bg-light-100'}`}>
+        <div className="text-center">
+          <div className="w-10 h-10 border-2 border-neon-cyan border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className={`text-sm ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Setting up...</p>
+        </div>
+      </div>
+    )
   }
 
   return <AppContent />
@@ -390,9 +453,15 @@ function AuthWrapper() {
 function App() {
   return (
     <AuthProvider>
-      <NotificationProvider>
-        <AuthWrapper />
-      </NotificationProvider>
+      <SubscriptionProvider>
+        <UserProfileProvider>
+          <ToastProvider>
+            <NotificationProvider>
+              <AuthWrapper />
+            </NotificationProvider>
+          </ToastProvider>
+        </UserProfileProvider>
+      </SubscriptionProvider>
     </AuthProvider>
   )
 }

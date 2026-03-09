@@ -1,13 +1,58 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
 import { generateAIResponse } from '../lib/ai'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import { useUserProfile } from '../context/UserProfileContext'
+import UpgradeModal from './UpgradeModal'
 
 function SkillGapPage({ jobs }) {
   const { isDark } = useTheme()
+  const { canUseFeature, shouldShowUpgrade } = useSubscription()
+  const { profile, loading: profileLoading } = useUserProfile()
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [aiAnalysis, setAiAnalysis] = useState(null)
   const [selectedSkills, setSelectedSkills] = useState([])
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
+
+  // Get user's skills from profile (resume + GitHub)
+  const userSkills = useMemo(() => {
+    const skills = new Set()
+
+    // Add skills from parsed resume
+    if (profile?.parsed_skills) {
+      profile.parsed_skills.forEach(skill => {
+        if (typeof skill === 'string') {
+          skills.add(skill.toLowerCase())
+        } else if (skill?.name) {
+          skills.add(skill.name.toLowerCase())
+        }
+      })
+    }
+
+    // Add skills from GitHub
+    if (profile?.github_skills) {
+      Object.keys(profile.github_skills).forEach(skill => {
+        skills.add(skill.toLowerCase())
+      })
+    }
+
+    // Add tech stack from GitHub
+    if (profile?.github_data?.techStack) {
+      profile.github_data.techStack.forEach(tech => {
+        skills.add(tech.toLowerCase())
+      })
+    }
+
+    return Array.from(skills)
+  }, [profile])
+
+  // Auto-select user skills on load
+  useEffect(() => {
+    if (userSkills.length > 0 && selectedSkills.length === 0) {
+      setSelectedSkills(userSkills)
+    }
+  }, [userSkills])
 
   // Extract all skills from job descriptions
   const skillsData = useMemo(() => {
@@ -76,21 +121,55 @@ function SkillGapPage({ jobs }) {
     }).sort((a, b) => b.totalDemand - a.totalDemand)
   }, [skillsData])
 
+  // Calculate skill gap stats
+  const skillGapStats = useMemo(() => {
+    const demandedSkills = skillsData.skills.map(s => s.skill.toLowerCase())
+    const userHas = selectedSkills.filter(s =>
+      demandedSkills.some(ds => ds.includes(s) || s.includes(ds))
+    )
+    const userNeeds = demandedSkills.filter(s =>
+      !selectedSkills.some(us => us.includes(s) || s.includes(us))
+    )
+
+    return {
+      hasCount: userHas.length,
+      needsCount: Math.min(userNeeds.length, 10),
+      matchPercentage: demandedSkills.length > 0
+        ? Math.round((userHas.length / demandedSkills.length) * 100)
+        : 0,
+      topMissing: userNeeds.slice(0, 5),
+    }
+  }, [skillsData.skills, selectedSkills])
+
   // AI Analysis
   const runAIAnalysis = async () => {
+    // Check if user can use this feature
+    if (shouldShowUpgrade('skillGap')) {
+      setShowUpgradeModal(true)
+      return
+    }
+
     setIsAnalyzing(true)
     try {
       const topSkills = skillsData.skills.slice(0, 15).map(s => s.skill).join(', ')
-      const prompt = `Based on these most demanded skills from job postings: ${topSkills}
+      const userCurrentSkills = selectedSkills.join(', ') || 'Not specified'
+      const targetRoles = profile?.target_roles?.join(', ') || 'Software Developer'
+      const experienceLevel = profile?.experience_level || 'mid'
 
-Provide a skill gap analysis with:
-1. TOP 5 PRIORITY SKILLS - Skills to learn first for maximum job market impact
-2. LEARNING PATH - Suggested order to learn skills (beginner to advanced)
+      const prompt = `Based on job market analysis:
+- Most demanded skills: ${topSkills}
+- User's current skills: ${userCurrentSkills}
+- Target roles: ${targetRoles}
+- Experience level: ${experienceLevel}
+
+Provide a PERSONALIZED skill gap analysis with:
+1. TOP 5 PRIORITY SKILLS - Skills to learn first based on the user's goals and current skills
+2. LEARNING PATH - Suggested order to learn skills (consider what they already know)
 3. QUICK WINS - Skills that can be learned in 1-2 weeks
-4. LONG-TERM INVESTMENTS - Skills worth deeper study
-5. SKILL COMBINATIONS - Powerful skill pairs that employers love
+4. LONG-TERM INVESTMENTS - Skills worth deeper study for career growth
+5. SKILL COMBINATIONS - Powerful skill pairs that boost their profile
 
-Format each section clearly. Be specific and actionable.`
+Format each section clearly. Be specific and actionable. Consider what they already know.`
 
       const response = await generateAIResponse(prompt)
       setAiAnalysis(response)
@@ -161,28 +240,63 @@ Format each section clearly. Be specific and actionable.`
             <div className={`p-4 rounded-xl border ${
               isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
             }`}>
-              <div className="text-2xl font-bold text-neon-cyan">{skillsData.skills.length}</div>
-              <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Skills Identified</div>
+              <div className="text-2xl font-bold text-neon-cyan">{skillGapStats.matchPercentage}%</div>
+              <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Skill Match</div>
+              <div className={`h-1.5 mt-2 rounded-full ${isDark ? 'bg-white/10' : 'bg-gray-200'}`}>
+                <div
+                  className={`h-full rounded-full ${
+                    skillGapStats.matchPercentage >= 70 ? 'bg-neon-green' :
+                    skillGapStats.matchPercentage >= 40 ? 'bg-yellow-500' : 'bg-red-500'
+                  }`}
+                  style={{ width: `${skillGapStats.matchPercentage}%` }}
+                />
+              </div>
             </div>
             <div className={`p-4 rounded-xl border ${
               isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
             }`}>
-              <div className="text-2xl font-bold text-neon-purple">{skillsData.skills[0]?.skill || '-'}</div>
+              <div className="text-2xl font-bold text-neon-green">{selectedSkills.length}</div>
+              <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
+                {userSkills.length > 0 ? 'Your Skills (from profile)' : 'Skills You Have'}
+              </div>
+            </div>
+            <div className={`p-4 rounded-xl border ${
+              isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
+            }`}>
+              <div className="text-2xl font-bold text-neon-orange">{skillGapStats.needsCount}</div>
+              <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Skills to Learn</div>
+            </div>
+            <div className={`p-4 rounded-xl border ${
+              isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
+            }`}>
+              <div className="text-2xl font-bold text-neon-purple capitalize truncate">{skillsData.skills[0]?.skill || '-'}</div>
               <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Most In-Demand</div>
             </div>
-            <div className={`p-4 rounded-xl border ${
-              isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
-            }`}>
-              <div className="text-2xl font-bold text-neon-green">{categories[0]?.category || '-'}</div>
-              <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Top Category</div>
-            </div>
-            <div className={`p-4 rounded-xl border ${
-              isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-sm'
-            }`}>
-              <div className="text-2xl font-bold text-neon-orange">{selectedSkills.length}</div>
-              <div className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>Skills You Have</div>
-            </div>
           </div>
+
+          {/* Profile Skills Banner */}
+          {userSkills.length > 0 && (
+            <div className={`rounded-xl p-4 border ${
+              isDark ? 'bg-neon-cyan/5 border-neon-cyan/20' : 'bg-cyan-50 border-cyan-200'
+            }`}>
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-8 h-8 rounded-lg bg-neon-cyan/10 flex items-center justify-center text-neon-cyan">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                    <polyline points="22 4 12 14.01 9 11.01"/>
+                  </svg>
+                </div>
+                <div>
+                  <p className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                    {userSkills.length} skills detected from your profile
+                  </p>
+                  <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    From your resume and GitHub repositories
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="grid lg:grid-cols-2 gap-6">
             {/* Top Skills */}
@@ -362,6 +476,13 @@ Format each section clearly. Be specific and actionable.`
           )}
         </>
       )}
+
+      {/* Upgrade Modal */}
+      <UpgradeModal
+        isOpen={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        feature="skillGap"
+      />
     </div>
   )
 }

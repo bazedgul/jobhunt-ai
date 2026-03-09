@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
 import { analyzeJobMatch, assessJobRisk, getInterviewPrep, isGeminiConfigured } from '../lib/gemini'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import UpgradeModal from './UpgradeModal'
 
 const Icons = {
   close: (
@@ -59,6 +61,7 @@ const Icons = {
 
 const AIAnalysisModal = ({ isOpen, job, onClose }) => {
   const { isDark } = useTheme()
+  const { shouldShowUpgrade } = useSubscription()
   const [activeTab, setActiveTab] = useState('match')
   const [isLoading, setIsLoading] = useState(false)
   const [matchAnalysis, setMatchAnalysis] = useState(null)
@@ -66,36 +69,24 @@ const AIAnalysisModal = ({ isOpen, job, onClose }) => {
   const [interviewPrep, setInterviewPrep] = useState(null)
   const [error, setError] = useState(null)
 
-  // Reset when modal opens with new job
-  useEffect(() => {
-    if (isOpen && job) {
-      setMatchAnalysis(null)
-      setRiskAnalysis(null)
-      setInterviewPrep(null)
-      setError(null)
-      setActiveTab('match')
-    }
-  }, [isOpen, job?.id])
+  // Check upgrade requirement synchronously
+  const needsUpgrade = shouldShowUpgrade('aiAnalysis')
 
-  const loadAnalysis = async (type) => {
+  // Load analysis function
+  const loadAnalysis = async (type, currentJob) => {
     if (!isGeminiConfigured()) {
       setError('Gemini API key not configured. Add VITE_GEMINI_API_KEY to your .env file.')
       return
     }
 
-    // Don't reload if already have data
-    if (type === 'match' && matchAnalysis) return
-    if (type === 'risk' && riskAnalysis) return
-    if (type === 'interview' && interviewPrep) return
-
     setIsLoading(true)
     setError(null)
 
     try {
-      console.log('Loading AI analysis for:', type, job.title)
+      console.log('Loading AI analysis for:', type, currentJob?.title)
 
       if (type === 'match') {
-        const result = await analyzeJobMatch(job)
+        const result = await analyzeJobMatch(currentJob)
         console.log('Match result:', result)
         if (result) {
           setMatchAnalysis(result)
@@ -103,7 +94,7 @@ const AIAnalysisModal = ({ isOpen, job, onClose }) => {
           setError('No analysis returned. Please try again.')
         }
       } else if (type === 'risk') {
-        const result = await assessJobRisk(job)
+        const result = await assessJobRisk(currentJob)
         console.log('Risk result:', result)
         if (result) {
           setRiskAnalysis(result)
@@ -111,7 +102,7 @@ const AIAnalysisModal = ({ isOpen, job, onClose }) => {
           setError('No analysis returned. Please try again.')
         }
       } else if (type === 'interview') {
-        const result = await getInterviewPrep(job)
+        const result = await getInterviewPrep(currentJob)
         console.log('Interview result:', result)
         if (result) {
           setInterviewPrep(result)
@@ -127,14 +118,44 @@ const AIAnalysisModal = ({ isOpen, job, onClose }) => {
     }
   }
 
+  // Reset when modal opens with new job
+  useEffect(() => {
+    if (isOpen && job && !needsUpgrade) {
+      setMatchAnalysis(null)
+      setRiskAnalysis(null)
+      setInterviewPrep(null)
+      setError(null)
+      setActiveTab('match')
+    }
+  }, [isOpen, job?.id, needsUpgrade])
+
   // Load analysis when tab changes
   useEffect(() => {
-    if (isOpen && job) {
-      loadAnalysis(activeTab)
+    if (isOpen && job && !needsUpgrade) {
+      // Don't reload if already have data
+      if (activeTab === 'match' && matchAnalysis) return
+      if (activeTab === 'risk' && riskAnalysis) return
+      if (activeTab === 'interview' && interviewPrep) return
+      loadAnalysis(activeTab, job)
     }
-  }, [activeTab, isOpen, job?.id])
+  }, [activeTab, isOpen, job?.id, needsUpgrade, matchAnalysis, riskAnalysis, interviewPrep])
 
-  if (!isOpen || !job) return null
+  // Don't render anything if modal is closed
+  if (!isOpen) return null
+
+  // Show upgrade modal FIRST if feature is not available
+  if (needsUpgrade) {
+    return (
+      <UpgradeModal
+        isOpen={true}
+        onClose={onClose}
+        feature="aiAnalysis"
+      />
+    )
+  }
+
+  // Don't render if no job
+  if (!job) return null
 
   const tabs = [
     { id: 'match', label: 'Match', icon: Icons.target },
@@ -266,7 +287,7 @@ const AIAnalysisModal = ({ isOpen, job, onClose }) => {
                       {error}
                     </p>
                     <button
-                      onClick={() => loadAnalysis(activeTab)}
+                      onClick={() => loadAnalysis(activeTab, job)}
                       className="px-4 py-2 bg-neon-cyan/10 text-neon-cyan rounded-lg text-sm hover:bg-neon-cyan/20 transition-colors"
                     >
                       Try Again

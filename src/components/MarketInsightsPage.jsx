@@ -2,12 +2,18 @@ import { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
 import { generateAIResponse } from '../lib/ai'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import { useUserProfile } from '../context/UserProfileContext'
+import UpgradeModal from './UpgradeModal'
 
 function MarketInsightsPage({ jobs }) {
   const { isDark } = useTheme()
+  const { canUseFeature, shouldShowUpgrade } = useSubscription()
+  const { profile } = useUserProfile()
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [aiInsights, setAiInsights] = useState(null)
   const [selectedTimeRange, setSelectedTimeRange] = useState('all')
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
 
   // Filter jobs by time range
   const filteredJobs = useMemo(() => {
@@ -107,30 +113,51 @@ function MarketInsightsPage({ jobs }) {
 
   // AI Market Analysis
   const runAIAnalysis = async () => {
+    // Check if user can use full market insights (AI features)
+    if (shouldShowUpgrade('marketInsights')) {
+      setShowUpgradeModal(true)
+      return
+    }
+
     setIsAnalyzing(true)
     try {
       const topLocations = insights.locations.slice(0, 5).map(l => l[0]).join(', ')
       const topCompanies = insights.companies.slice(0, 5).map(c => c[0]).join(', ')
       const jobTypesStr = Object.entries(insights.jobTypes).map(([t, c]) => `${t}: ${c}`).join(', ')
 
-      const prompt = `Analyze this job market data from saved job listings:
+      // User preferences from profile
+      const targetRoles = profile?.target_roles?.join(', ') || 'Software Developer'
+      const targetLocations = profile?.target_locations?.join(', ') || 'Not specified'
+      const workType = profile?.work_type || 'any'
+      const salaryRange = profile?.salary_min && profile?.salary_max
+        ? `$${profile.salary_min.toLocaleString()} - $${profile.salary_max.toLocaleString()}`
+        : 'Not specified'
 
-- Total Jobs: ${insights.total}
+      const prompt = `Analyze this job market data for a candidate:
+
+MARKET DATA:
+- Total Jobs Analyzed: ${insights.total}
 - Average Salary: $${insights.salary.avg.toLocaleString()}
 - Salary Range: $${insights.salary.min.toLocaleString()} - $${insights.salary.max.toLocaleString()}
 - Job Types: ${jobTypesStr}
 - Top Locations: ${topLocations}
 - Top Companies: ${topCompanies}
 
-Provide:
-1. MARKET OVERVIEW - Current state of this job market segment
-2. SALARY INSIGHTS - Analysis of compensation trends
-3. REMOTE VS ONSITE - Trends and recommendations
-4. TOP EMPLOYERS - Analysis of hiring companies
-5. LOCATION STRATEGY - Where to focus job search
-6. TIMING RECOMMENDATIONS - Best times/strategies to apply
+CANDIDATE PREFERENCES:
+- Target Roles: ${targetRoles}
+- Preferred Locations: ${targetLocations}
+- Work Type Preference: ${workType}
+- Salary Expectation: ${salaryRange}
 
-Be specific and actionable.`
+Provide PERSONALIZED market insights:
+1. MARKET OVERVIEW - How does the market look for their target roles?
+2. SALARY INSIGHTS - Are their expectations realistic? Negotiation tips?
+3. LOCATION ANALYSIS - Best opportunities based on their preferences
+4. REMOTE VS ONSITE - Opportunities matching their work type
+5. TOP EMPLOYERS - Companies hiring for their target roles
+6. ACTION PLAN - Specific next steps to maximize their job search
+
+Be specific and actionable based on their preferences.`
 
       const response = await generateAIResponse(prompt)
       setAiInsights(response)
@@ -463,6 +490,13 @@ Be specific and actionable.`
           </AnimatePresence>
         </>
       )}
+
+      {/* Upgrade Modal */}
+      <UpgradeModal
+        isOpen={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        feature="marketInsights"
+      />
     </div>
   )
 }

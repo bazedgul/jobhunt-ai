@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { openCheckout, PLANS } from '../lib/payments'
 
 // Icons
 const Icons = {
@@ -219,10 +220,10 @@ function LandingPage({ onGetStarted }) {
       price: 0,
       period: null,
       features: [
-        '10 job applications',
-        'Basic AI analysis',
-        'Chrome extension',
-        'Manual tracking',
+        '10 jobs via extension',
+        'Basic job tracking',
+        'Application pipeline',
+        'View analytics',
         'Email support',
       ],
       popular: false,
@@ -233,31 +234,31 @@ function LandingPage({ onGetStarted }) {
       price: billingPeriod === 'monthly' ? 9 : 7,
       period: 'mo',
       features: [
-        'Unlimited applications',
-        'Advanced AI tools',
-        'Cover letter generator',
-        'Google Calendar sync',
-        'Referral network',
-        'Priority support',
+        '50 jobs via extension',
+        'AI Job Analysis (Groq)',
+        'Cover Letter Generator',
+        'Resume Matcher',
+        'Google Calendar Sync',
+        'Referral Network',
         '7-day free trial',
       ],
       popular: true,
       cta: 'Start Free Trial'
     },
     {
-      plan: 'Lifetime',
-      price: 149,
-      period: null,
+      plan: 'Master',
+      price: billingPeriod === 'monthly' ? 19 : 15,
+      period: 'mo',
       features: [
-        'Everything in Pro',
-        'One-time payment',
-        'Lifetime updates',
-        'Premium AI models',
-        'API access',
+        'Unlimited jobs',
+        'Premium AI (Claude/GPT-4)',
+        'All Pro features',
+        'Priority support',
         'Early access features',
+        'API access',
       ],
       popular: false,
-      cta: 'Buy Lifetime Access'
+      cta: 'Upgrade to Master'
     },
   ]
 
@@ -301,7 +302,7 @@ function LandingPage({ onGetStarted }) {
     },
     {
       question: 'What AI models do you use?',
-      answer: 'We use a combination of advanced AI models for different features. Free users get Llama 3.1, while Pro users get access to Claude and GPT-4 for higher quality outputs.'
+      answer: 'Pro users get access to Groq AI for fast, quality analysis. Master users unlock premium AI models including Claude and GPT-4 for the highest quality outputs. Free users can view analytics but AI features require an upgrade.'
     },
     {
       question: 'Do you offer refunds?',
@@ -311,10 +312,14 @@ function LandingPage({ onGetStarted }) {
 
   const handlePlanSelect = (plan) => {
     if (plan === 'Free') {
+      // Go to login/signup for free plan
       onGetStarted?.()
-    } else {
-      // Redirect to payment
+    } else if (plan === 'Pro') {
+      // Start free trial - go to login first, then activate trial
       onGetStarted?.('trial')
+    } else if (plan === 'Master') {
+      // Open LemonSqueezy checkout for master plan
+      openCheckout('master_monthly')
     }
   }
 

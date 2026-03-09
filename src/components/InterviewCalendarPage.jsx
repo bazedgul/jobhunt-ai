@@ -2,12 +2,16 @@ import { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
 import GoogleCalendarSync from './GoogleCalendarSync'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import UpgradeModal from './UpgradeModal'
 
 function InterviewCalendarPage({ jobs, onUpdateJob, onViewJob }) {
   const { isDark } = useTheme()
+  const { canUseFeature, shouldShowUpgrade } = useSubscription()
   const [selectedDate, setSelectedDate] = useState(new Date())
   const [showAddModal, setShowAddModal] = useState(false)
   const [showGoogleSync, setShowGoogleSync] = useState(false)
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [eventFilter, setEventFilter] = useState('all') // 'all', 'interview', 'deadline', 'followup'
   const [newInterview, setNewInterview] = useState({
@@ -244,7 +248,13 @@ function InterviewCalendarPage({ jobs, onUpdateJob, onViewJob }) {
             ))}
           </div>
           <button
-            onClick={() => setShowGoogleSync(true)}
+            onClick={() => {
+              if (shouldShowUpgrade('calendarSync')) {
+                setShowUpgradeModal(true)
+              } else {
+                setShowGoogleSync(true)
+              }
+            }}
             className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${
               isDark
                 ? 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white border border-white/10'
@@ -866,6 +876,13 @@ function InterviewCalendarPage({ jobs, onUpdateJob, onViewJob }) {
         jobs={jobs}
         isOpen={showGoogleSync}
         onClose={() => setShowGoogleSync(false)}
+      />
+
+      {/* Upgrade Modal */}
+      <UpgradeModal
+        isOpen={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        feature="calendarSync"
       />
     </div>
   )

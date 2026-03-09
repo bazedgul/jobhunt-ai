@@ -4,6 +4,13 @@ import { useNotifications } from '../context/NotificationContext'
 import { useBlacklist } from '../components/CompanyBlacklist'
 import { jobsApi, isSupabaseConfigured } from '../lib/supabase'
 
+// Job limits per plan
+const JOB_LIMITS = {
+  free: 10,
+  pro: 50,
+  master: -1, // unlimited
+}
+
 export function useJobs() {
   const { user } = useAuth()
   const { checkReminders } = useNotifications()
@@ -281,6 +288,18 @@ export function useJobs() {
     getPaginatedJobs,
     isBlacklisted,
     updateBlacklist,
+
+    // Job limit helpers
+    canAddMoreJobs: (plan = 'free') => {
+      const limit = JOB_LIMITS[plan]
+      if (limit === -1) return true // unlimited
+      return jobs.length < limit
+    },
+    getJobsRemaining: (plan = 'free') => {
+      const limit = JOB_LIMITS[plan]
+      if (limit === -1) return -1 // unlimited
+      return Math.max(0, limit - jobs.length)
+    },
 
     // Handlers
     handleAddJob,

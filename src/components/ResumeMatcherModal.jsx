@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import UpgradeModal from './UpgradeModal'
 
 const GROQ_API_KEY = import.meta.env.VITE_GROQ_API_KEY
 
@@ -36,10 +38,25 @@ const Icons = {
 
 const ResumeMatcherModal = ({ isOpen, job, onClose }) => {
   const { isDark } = useTheme()
+  const { shouldShowUpgrade } = useSubscription()
   const [resumeText, setResumeText] = useState('')
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analysis, setAnalysis] = useState(null)
   const [error, setError] = useState(null)
+
+  // Check if upgrade is needed
+  const needsUpgrade = shouldShowUpgrade('resumeMatcher')
+
+  // Show upgrade modal if feature is not available
+  if (isOpen && needsUpgrade) {
+    return (
+      <UpgradeModal
+        isOpen={true}
+        onClose={onClose}
+        feature="resumeMatcher"
+      />
+    )
+  }
 
   const analyzeResume = async () => {
     if (!resumeText.trim() || !job) return

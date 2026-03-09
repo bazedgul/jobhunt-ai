@@ -1,0 +1,555 @@
+import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { useAuth } from './AuthContext'
+import { supabase } from '../lib/supabase'
+
+const UserProfileContext = createContext(null)
+
+// Default empty profile
+const DEFAULT_PROFILE = {
+  // Basic
+  full_name: '',
+  headline: '',
+  photo_url: '',
+  phone: '',
+  location: '',
+  linkedin_url: '',
+  portfolio_url: '',
+
+  // Resume
+  resume_url: '',
+  resume_file_name: '',
+  parsed_skills: [],
+  parsed_experience: [],
+  parsed_education: [],
+  parsed_certifications: [],
+  parsed_projects: [],
+  parsed_summary: '',
+
+  // GitHub
+  github_username: '',
+  github_connected_at: null,
+  github_data: {},
+  github_skills: {},
+
+  // Preferences
+  target_roles: [],
+  target_locations: [],
+  work_type: 'any',
+  experience_level: '',
+  salary_min: null,
+  salary_max: null,
+  salary_currency: 'USD',
+  career_goals: '',
+  target_companies: [],
+  industries: [],
+
+  // Scores
+  skill_score: 0,
+  market_fit_score: 0,
+  profile_strength: 0,
+  resume_score: 0,
+
+  // Combined data
+  all_skills: [],
+  skill_gaps: [],
+
+  // Status
+  onboarding_complete: false,
+  onboarding_step: 0,
+}
+
+export function UserProfileProvider({ children }) {
+  const { user } = useAuth()
+  const [profile, setProfile] = useState(DEFAULT_PROFILE)
+  const [skills, setSkills] = useState([])
+  const [recommendations, setRecommendations] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [savingFields, setSavingFields] = useState({}) // Track which fields are saving
+  const [profileExists, setProfileExists] = useState(false)
+
+  // Load profile when user changes (only if not already loaded)
+  useEffect(() => {
+    if (user) {
+      // Only load if profile not already loaded for this user
+      if (!profileExists || profile.user_id !== user.id) {
+        loadProfile()
+      } else {
+        setLoading(false)
+      }
+    } else {
+      setProfile(DEFAULT_PROFILE)
+      setSkills([])
+      setRecommendations([])
+      setLoading(false)
+      setProfileExists(false)
+    }
+  }, [user])
+
+  // Ensure profile exists (create if not)
+  const ensureProfileExists = async () => {
+    if (!user) return false
+
+    try {
+      // Check if profile exists
+      const { data: existing } = await supabase
+        .from('user_profiles')
+        .select('id')
+        .eq('user_id', user.id)
+        .single()
+
+      if (existing) {
+        setProfileExists(true)
+        return true
+      }
+
+      // Create new profile
+      const newProfile = {
+        user_id: user.id,
+        full_name: user.user_metadata?.full_name || user.user_metadata?.name || '',
+        photo_url: user.user_metadata?.avatar_url || '',
+      }
+
+      const { data: created, error } = await supabase
+        .from('user_profiles')
+        .insert(newProfile)
+        .select()
+        .single()
+
+      if (created && !error) {
+        setProfileExists(true)
+        return true
+      }
+
+      console.error('Error creating profile:', error)
+      return false
+    } catch (error) {
+      console.error('Error ensuring profile:', error)
+      return false
+    }
+  }
+
+  // Load user profile from Supabase
+  const loadProfile = async () => {
+    if (!user) return
+
+    setLoading(true)
+    try {
+      // Ensure profile exists first
+      await ensureProfileExists()
+
+      // Load profile
+      const { data: profileData, error: profileError } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .eq('user_id', user.id)
+        .single()
+
+      if (profileData && !profileError) {
+        setProfile({ ...DEFAULT_PROFILE, ...profileData })
+        setProfileExists(true)
+      }
+
+      // Load skills
+      const { data: skillsData } = await supabase
+        .from('user_skills')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('ai_rating', { ascending: false })
+
+      if (skillsData) {
+        setSkills(skillsData)
+      }
+
+      // Load recommendations
+      const { data: recsData } = await supabase
+        .from('ai_recommendations')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('status', 'pending')
+        .order('priority', { ascending: false })
+        .limit(10)
+
+      if (recsData) {
+        setRecommendations(recsData)
+      }
+
+    } catch (error) {
+      console.error('Error loading profile:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Update profile (with upsert to handle missing rows)
+  const updateProfile = useCallback(async (updates, fieldName = null) => {
+    if (!user) return { error: 'Not authenticated' }
+
+    setSaving(true)
+    if (fieldName) {
+      setSavingFields(prev => ({ ...prev, [fieldName]: true }))
+    }
+
+    try {
+      // Ensure profile exists first
+      if (!profileExists) {
+        await ensureProfileExists()
+      }
+
+      // Use upsert to handle both insert and update
+      const { data, error } = await supabase
+        .from('user_profiles')
+        .upsert({
+          user_id: user.id,
+          ...updates,
+          updated_at: new Date().toISOString(),
+        }, {
+          onConflict: 'user_id'
+        })
+        .select()
+        .single()
+
+      if (error) throw error
+
+      setProfile(prev => ({ ...prev, ...data }))
+      setProfileExists(true)
+      return { data, error: null }
+    } catch (error) {
+      console.error('Error updating profile:', error)
+      return { data: null, error }
+    } finally {
+      setSaving(false)
+      if (fieldName) {
+        setSavingFields(prev => ({ ...prev, [fieldName]: false }))
+      }
+    }
+  }, [user, profileExists])
+
+  // Update specific section
+  const updateSection = useCallback(async (section, data) => {
+    return updateProfile({ [section]: data })
+  }, [updateProfile])
+
+  // Add skill
+  const addSkill = useCallback(async (skillData) => {
+    if (!user) return { error: 'Not authenticated' }
+
+    try {
+      const { data, error } = await supabase
+        .from('user_skills')
+        .upsert({
+          user_id: user.id,
+          ...skillData,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id, skill_name' })
+        .select()
+        .single()
+
+      if (error) throw error
+
+      setSkills(prev => {
+        const existing = prev.findIndex(s => s.skill_name === skillData.skill_name)
+        if (existing >= 0) {
+          const updated = [...prev]
+          updated[existing] = data
+          return updated
+        }
+        return [...prev, data]
+      })
+
+      return { data, error: null }
+    } catch (error) {
+      console.error('Error adding skill:', error)
+      return { data: null, error }
+    }
+  }, [user])
+
+  // Remove skill
+  const removeSkill = useCallback(async (skillName) => {
+    if (!user) return { error: 'Not authenticated' }
+
+    try {
+      const { error } = await supabase
+        .from('user_skills')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('skill_name', skillName)
+
+      if (error) throw error
+
+      setSkills(prev => prev.filter(s => s.skill_name !== skillName))
+      return { error: null }
+    } catch (error) {
+      console.error('Error removing skill:', error)
+      return { error }
+    }
+  }, [user])
+
+  // Update recommendation status
+  const updateRecommendation = useCallback(async (recId, status) => {
+    if (!user) return { error: 'Not authenticated' }
+
+    try {
+      const updateData = {
+        status,
+        updated_at: new Date().toISOString(),
+      }
+
+      if (status === 'completed') {
+        updateData.completed_at = new Date().toISOString()
+      } else if (status === 'dismissed') {
+        updateData.dismissed_at = new Date().toISOString()
+      }
+
+      const { error } = await supabase
+        .from('ai_recommendations')
+        .update(updateData)
+        .eq('id', recId)
+
+      if (error) throw error
+
+      setRecommendations(prev => prev.filter(r => r.id !== recId))
+      return { error: null }
+    } catch (error) {
+      console.error('Error updating recommendation:', error)
+      return { error }
+    }
+  }, [user])
+
+  // Upload resume
+  const uploadResume = useCallback(async (file) => {
+    if (!user) return { error: 'Not authenticated' }
+
+    try {
+      const fileExt = file.name.split('.').pop()
+      const fileName = `${user.id}/resume_${Date.now()}.${fileExt}`
+
+      // Upload to storage
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('resumes')
+        .upload(fileName, file, { upsert: true })
+
+      if (uploadError) throw uploadError
+
+      // Get public URL
+      const { data: urlData } = supabase.storage
+        .from('resumes')
+        .getPublicUrl(fileName)
+
+      // Update profile
+      await updateProfile({
+        resume_url: urlData.publicUrl,
+        resume_file_name: file.name,
+        resume_uploaded_at: new Date().toISOString(),
+      })
+
+      return { url: urlData.publicUrl, error: null }
+    } catch (error) {
+      console.error('Error uploading resume:', error)
+      return { url: null, error }
+    }
+  }, [user, updateProfile])
+
+  // Delete resume
+  const deleteResume = useCallback(async () => {
+    if (!user || !profile.resume_url) return { error: 'No resume to delete' }
+
+    try {
+      // Extract file path from URL
+      const urlParts = profile.resume_url.split('/')
+      const filePath = `${user.id}/${urlParts[urlParts.length - 1]}`
+
+      // Delete from storage
+      await supabase.storage.from('resumes').remove([filePath])
+
+      // Update profile
+      await updateProfile({
+        resume_url: null,
+        resume_file_name: null,
+        resume_uploaded_at: null,
+        parsed_skills: [],
+        parsed_experience: [],
+        parsed_education: [],
+        parsed_certifications: [],
+        parsed_projects: [],
+        parsed_summary: null,
+        last_resume_parse: null,
+      })
+
+      return { error: null }
+    } catch (error) {
+      console.error('Error deleting resume:', error)
+      return { error }
+    }
+  }, [user, profile.resume_url, updateProfile])
+
+  // Clear all profile data
+  const clearProfileData = useCallback(async () => {
+    if (!user) return { error: 'Not authenticated' }
+
+    try {
+      // Delete skills
+      await supabase.from('user_skills').delete().eq('user_id', user.id)
+
+      // Delete recommendations
+      await supabase.from('ai_recommendations').delete().eq('user_id', user.id)
+
+      // Delete learning progress
+      await supabase.from('learning_progress').delete().eq('user_id', user.id)
+
+      // Reset profile to defaults (keep user_id)
+      await supabase.from('user_profiles').update({
+        ...DEFAULT_PROFILE,
+        updated_at: new Date().toISOString(),
+      }).eq('user_id', user.id)
+
+      // Reload
+      await loadProfile()
+
+      return { error: null }
+    } catch (error) {
+      console.error('Error clearing profile:', error)
+      return { error }
+    }
+  }, [user, loadProfile])
+
+  // Check if onboarding needed
+  const needsOnboarding = !profile.onboarding_complete
+
+  // Get combined skills (from resume + GitHub + manual)
+  const getAllSkills = useCallback(() => {
+    const combined = new Map()
+
+    // From parsed resume
+    profile.parsed_skills?.forEach(skill => {
+      combined.set(skill.name?.toLowerCase(), {
+        name: skill.name,
+        source: 'resume',
+        level: skill.level,
+        years: skill.years,
+      })
+    })
+
+    // From GitHub
+    Object.entries(profile.github_skills || {}).forEach(([name, score]) => {
+      const key = name.toLowerCase()
+      if (combined.has(key)) {
+        combined.get(key).github_score = score
+        combined.get(key).verified = true
+      } else {
+        combined.set(key, {
+          name,
+          source: 'github',
+          github_score: score,
+          verified: true,
+        })
+      }
+    })
+
+    // From user_skills table
+    skills.forEach(skill => {
+      const key = skill.skill_name.toLowerCase()
+      if (combined.has(key)) {
+        combined.get(key).self_rating = skill.self_rating
+        combined.get(key).ai_rating = skill.ai_rating
+      } else {
+        combined.set(key, {
+          name: skill.skill_name,
+          source: skill.from_github ? 'github' : skill.from_resume ? 'resume' : 'manual',
+          self_rating: skill.self_rating,
+          ai_rating: skill.ai_rating,
+        })
+      }
+    })
+
+    return Array.from(combined.values())
+  }, [profile, skills])
+
+  // Get profile completion percentage
+  const getProfileCompletion = useCallback(() => {
+    let completion = 0
+    let total = 0
+
+    // Basic info (20%)
+    total += 20
+    if (profile.full_name) completion += 5
+    if (profile.headline) completion += 5
+    if (profile.location) completion += 5
+    if (profile.photo_url) completion += 5
+
+    // Resume (25%)
+    total += 25
+    if (profile.resume_url) completion += 10
+    if (profile.parsed_skills?.length > 0) completion += 5
+    if (profile.parsed_experience?.length > 0) completion += 5
+    if (profile.parsed_education?.length > 0) completion += 5
+
+    // GitHub (20%)
+    total += 20
+    if (profile.github_username) completion += 10
+    if (Object.keys(profile.github_skills || {}).length > 0) completion += 10
+
+    // Preferences (20%)
+    total += 20
+    if (profile.target_roles?.length > 0) completion += 5
+    if (profile.target_locations?.length > 0) completion += 5
+    if (profile.experience_level) completion += 5
+    if (profile.salary_min) completion += 5
+
+    // Contact (15%)
+    total += 15
+    if (profile.linkedin_url) completion += 5
+    if (profile.portfolio_url) completion += 5
+    if (profile.phone) completion += 5
+
+    return Math.round((completion / total) * 100)
+  }, [profile])
+
+  const value = {
+    profile,
+    skills,
+    recommendations,
+    loading,
+    saving,
+    savingFields, // Track which fields are saving
+
+    // Profile operations
+    loadProfile,
+    updateProfile,
+    updateSection,
+    clearProfileData,
+    ensureProfileExists,
+
+    // Resume operations
+    uploadResume,
+    deleteResume,
+
+    // Skills operations
+    addSkill,
+    removeSkill,
+    getAllSkills,
+
+    // Recommendations
+    updateRecommendation,
+
+    // Helpers
+    needsOnboarding,
+    getProfileCompletion,
+  }
+
+  return (
+    <UserProfileContext.Provider value={value}>
+      {children}
+    </UserProfileContext.Provider>
+  )
+}
+
+export function useUserProfile() {
+  const context = useContext(UserProfileContext)
+  if (!context) {
+    throw new Error('useUserProfile must be used within UserProfileProvider')
+  }
+  return context
+}
+
+export default UserProfileContext

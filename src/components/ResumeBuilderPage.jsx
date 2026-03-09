@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
 import { generateAIResponse } from '../lib/ai'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import { useUserProfile } from '../context/UserProfileContext'
+import UpgradeModal from './UpgradeModal'
 
 const resumeSections = [
   { id: 'summary', label: 'Professional Summary', icon: '📝', description: 'A compelling overview of your experience' },
@@ -14,9 +17,12 @@ const resumeSections = [
 
 function ResumeBuilderPage({ jobs }) {
   const { isDark } = useTheme()
+  const { shouldShowUpgrade } = useSubscription()
+  const { profile, getAllSkills } = useUserProfile()
   const [selectedSection, setSelectedSection] = useState(null)
   const [isGenerating, setIsGenerating] = useState(false)
   const [generatedContent, setGeneratedContent] = useState({})
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [userInput, setUserInput] = useState({
     currentRole: '',
     yearsExperience: '',
@@ -26,8 +32,38 @@ function ResumeBuilderPage({ jobs }) {
   })
   const [selectedJob, setSelectedJob] = useState(null)
 
+  // Get all skills from profile
+  const profileSkills = useMemo(() => {
+    if (!getAllSkills) return []
+    return getAllSkills()
+  }, [getAllSkills, profile])
+
+  // Auto-populate from profile
+  useEffect(() => {
+    if (profile) {
+      setUserInput(prev => ({
+        currentRole: profile.headline || prev.currentRole,
+        yearsExperience: profile.experience_level === 'entry' ? '0-2' :
+                        profile.experience_level === 'mid' ? '2-5' :
+                        profile.experience_level === 'senior' ? '5-10' :
+                        profile.experience_level === 'lead' ? '10+' : prev.yearsExperience,
+        targetRole: profile.target_roles?.[0] || prev.targetRole,
+        keySkills: profileSkills.length > 0
+          ? profileSkills.slice(0, 15).map(s => s.name).join(', ')
+          : prev.keySkills,
+        achievements: prev.achievements, // Keep manual achievements
+      }))
+    }
+  }, [profile, profileSkills])
+
   // Generate section content
   const generateSection = async (sectionId) => {
+    // Check if user can use AI features
+    if (shouldShowUpgrade('aiAnalysis')) {
+      setShowUpgradeModal(true)
+      return
+    }
+
     setIsGenerating(true)
     setSelectedSection(sectionId)
 
@@ -37,18 +73,33 @@ function ResumeBuilderPage({ jobs }) {
         ? `Target job: ${selectedJob.title} at ${selectedJob.company}. Job description: ${selectedJob.description?.substring(0, 500) || 'Not available'}`
         : 'General job search'
 
-      const prompts = {
-        summary: `Write a professional summary (3-4 sentences) for a ${userInput.currentRole || 'professional'} with ${userInput.yearsExperience || 'several'} years of experience, targeting ${userInput.targetRole || 'similar'} roles. Key skills: ${userInput.keySkills || 'various technical skills'}. ${jobContext}. Make it compelling and ATS-friendly.`,
+      // Build experience context from profile
+      const experienceContext = profile?.parsed_experience?.length > 0
+        ? `Previous roles: ${profile.parsed_experience.slice(0, 3).map(e => `${e.role} at ${e.company}`).join(', ')}`
+        : ''
 
-        experience: `Write 3 impactful bullet points for a ${userInput.currentRole || 'professional'} role. Include metrics and achievements. Skills highlighted: ${userInput.keySkills || 'technical skills'}. ${jobContext}. Use action verbs and quantify results where possible.`,
+      // Build education context from profile
+      const educationContext = profile?.parsed_education?.length > 0
+        ? `Education: ${profile.parsed_education.map(e => `${e.degree} in ${e.field} from ${e.school}`).join(', ')}`
+        : ''
+
+      // Build certifications context
+      const certsContext = profile?.parsed_certifications?.length > 0
+        ? `Certifications: ${profile.parsed_certifications.map(c => c.name).join(', ')}`
+        : ''
+
+      const prompts = {
+        summary: `Write a professional summary (3-4 sentences) for a ${userInput.currentRole || 'professional'} with ${userInput.yearsExperience || 'several'} years of experience, targeting ${userInput.targetRole || 'similar'} roles. Key skills: ${userInput.keySkills || 'various technical skills'}. ${experienceContext} ${jobContext}. Make it compelling and ATS-friendly.`,
+
+        experience: `Write 3 impactful bullet points for a ${userInput.currentRole || 'professional'} role. Include metrics and achievements. Skills highlighted: ${userInput.keySkills || 'technical skills'}. ${experienceContext} ${jobContext}. Use action verbs and quantify results where possible.`,
 
         skills: `Create a well-organized technical skills section for a ${userInput.currentRole || 'professional'}. Skills to include: ${userInput.keySkills || 'various skills'}. ${jobContext}. Group by category (Languages, Frameworks, Tools, etc.) and format for ATS optimization.`,
 
-        achievements: `Write 4 quantifiable achievements for a ${userInput.currentRole || 'professional'}. Achievements context: ${userInput.achievements || 'various accomplishments'}. ${jobContext}. Use the STAR method and include specific metrics.`,
+        achievements: `Write 4 quantifiable achievements for a ${userInput.currentRole || 'professional'}. Achievements context: ${userInput.achievements || 'various accomplishments'}. ${experienceContext} ${jobContext}. Use the STAR method and include specific metrics.`,
 
-        education: `Write a compelling education section for a ${userInput.currentRole || 'professional'} with ${userInput.yearsExperience || 'several'} years experience. Include relevant coursework, certifications, and any academic achievements. ${jobContext}.`,
+        education: `Write a compelling education section for a ${userInput.currentRole || 'professional'} with ${userInput.yearsExperience || 'several'} years experience. ${educationContext} ${certsContext} Include relevant coursework, certifications, and any academic achievements. ${jobContext}.`,
 
-        projects: `Write descriptions for 2 notable projects that would be relevant for a ${userInput.currentRole || 'professional'} targeting ${userInput.targetRole || 'similar'} roles. Include technologies used and impact. ${jobContext}.`
+        projects: `Write descriptions for 2 notable projects that would be relevant for a ${userInput.currentRole || 'professional'} targeting ${userInput.targetRole || 'similar'} roles. ${profile?.parsed_projects?.length > 0 ? `Projects from resume: ${profile.parsed_projects.map(p => p.name).join(', ')}` : ''} Include technologies used and impact. ${jobContext}.`
       }
 
       const response = await generateAIResponse(prompts[sectionId])
@@ -127,9 +178,23 @@ function ResumeBuilderPage({ jobs }) {
               Your Details
             </h2>
             <p className={`text-xs mt-1 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-              Help AI generate personalized content
+              {profileSkills.length > 0
+                ? `Auto-filled from your profile (${profileSkills.length} skills)`
+                : 'Help AI generate personalized content'
+              }
             </p>
           </div>
+          {profileSkills.length > 0 && (
+            <div className={`px-4 py-2 flex items-center gap-2 text-xs ${
+              isDark ? 'bg-neon-cyan/5 text-neon-cyan' : 'bg-cyan-50 text-cyan-600'
+            }`}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                <polyline points="22 4 12 14.01 9 11.01"/>
+              </svg>
+              Data populated from your profile
+            </div>
+          )}
           <div className="p-4 space-y-4">
             <div>
               <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
@@ -377,6 +442,13 @@ function ResumeBuilderPage({ jobs }) {
           )}
         </div>
       </div>
+
+      {/* Upgrade Modal */}
+      <UpgradeModal
+        isOpen={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        feature="aiAnalysis"
+      />
     </div>
   )
 }

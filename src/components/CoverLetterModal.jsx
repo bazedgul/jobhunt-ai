@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import UpgradeModal from './UpgradeModal'
 
 const GROQ_API_KEY = import.meta.env.VITE_GROQ_API_KEY || ''
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
@@ -39,6 +41,7 @@ const Icons = {
 
 const CoverLetterModal = ({ isOpen, job, onClose }) => {
   const { isDark } = useTheme()
+  const { shouldShowUpgrade } = useSubscription()
   const [coverLetter, setCoverLetter] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState(null)
@@ -50,7 +53,21 @@ const CoverLetterModal = ({ isOpen, job, onClose }) => {
     tone: 'professional'
   })
 
+  // Check if upgrade is needed
+  const needsUpgrade = shouldShowUpgrade('coverLetters')
+
   if (!isOpen || !job) return null
+
+  // Show upgrade modal if feature is not available
+  if (needsUpgrade) {
+    return (
+      <UpgradeModal
+        isOpen={true}
+        onClose={onClose}
+        feature="coverLetters"
+      />
+    )
+  }
 
   const generateCoverLetter = async () => {
     if (!GROQ_API_KEY) {
