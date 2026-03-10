@@ -243,7 +243,8 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
   const [openSections, setOpenSections] = useState({
     jobs: true,
     dashboard: true,
-    aiTools: false
+    aiTools: false,
+    learn: false,
   })
   const [showUserMenu, setShowUserMenu] = useState(false)
 
@@ -283,6 +284,23 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
         <polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/>
         <line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+      </svg>
+    )},
+  ]
+
+  // Learn sub-items
+  const learnItems = [
+    { id: 'interviewPrep', label: 'Interview Prep', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
+      </svg>
+    )},
+    { id: 'learningPaths', label: 'Learning Paths', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        <line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/>
       </svg>
     )},
   ]
@@ -351,6 +369,22 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
           ))}
         </MenuSection>
 
+        {/* AI Job Finder - Main Menu Item */}
+        <MenuItem
+          id="aiJobFinder"
+          label="AI Job Finder"
+          icon={
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              <path d="M11 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
+            </svg>
+          }
+          isActive={activeTab === 'aiJobFinder'}
+          onClick={setActiveTab}
+          isDark={isDark}
+          color="text-neon-cyan"
+        />
+
         {/* AI Tools Section */}
         <MenuSection
           title="AI Tools"
@@ -366,6 +400,31 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
           isDark={isDark}
         >
           {aiToolsItems.map(item => (
+            <SubMenuItem
+              key={item.id}
+              {...item}
+              isActive={activeTab === item.id}
+              onClick={setActiveTab}
+              isDark={isDark}
+            />
+          ))}
+        </MenuSection>
+
+        {/* Learn Hub Section */}
+        <MenuSection
+          title="Learn Hub"
+          icon={
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+              <path d="M6 12v5c0 2 2 3 6 3s6-1 6-3v-5"/>
+            </svg>
+          }
+          isOpen={openSections.learn}
+          onToggle={() => toggleSection('learn')}
+          activeTab={activeTab}
+          isDark={isDark}
+        >
+          {learnItems.map(item => (
             <SubMenuItem
               key={item.id}
               {...item}

@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { NotificationProvider } from './context/NotificationContext'
 import { useTheme } from './context/ThemeContext'
+import { LearningProvider } from './context/LearningContext'
+import { AIConfigProvider } from './context/AIConfigContext'
 
 // Hooks
 import { useJobs, useModals, useComparison } from './hooks'
@@ -31,6 +33,9 @@ import {
   ExtensionPage,
   ReferralsPage,
   LandingPage,
+  InterviewPrepPage,
+  LearningHubPage,
+  AIJobFinderPage,
 } from './pages'
 
 // Auth Components
@@ -137,6 +142,9 @@ function AppContent() {
       resumeBuilder: 'Resume Builder',
       interviewCalendar: 'Calendar',
       referrals: 'Referral Network',
+      interviewPrep: 'Interview Prep',
+      learningPaths: 'Learning Paths',
+      aiJobFinder: 'AI Job Finder',
     }
     return titles[activeTab] || 'Dashboard'
   }
@@ -336,6 +344,12 @@ function AppContent() {
             )}
 
             {activeTab === 'referrals' && <ReferralsPage jobs={jobs} />}
+
+            {activeTab === 'interviewPrep' && <InterviewPrepPage jobs={jobs} />}
+
+            {activeTab === 'learningPaths' && <LearningHubPage />}
+
+            {activeTab === 'aiJobFinder' && <AIJobFinderPage />}
           </>
         )}
       </main>
@@ -455,11 +469,15 @@ function App() {
     <AuthProvider>
       <SubscriptionProvider>
         <UserProfileProvider>
-          <ToastProvider>
-            <NotificationProvider>
-              <AuthWrapper />
-            </NotificationProvider>
-          </ToastProvider>
+          <AIConfigProvider>
+            <LearningProvider>
+              <ToastProvider>
+                <NotificationProvider>
+                  <AuthWrapper />
+                </NotificationProvider>
+              </ToastProvider>
+            </LearningProvider>
+          </AIConfigProvider>
         </UserProfileProvider>
       </SubscriptionProvider>
     </AuthProvider>

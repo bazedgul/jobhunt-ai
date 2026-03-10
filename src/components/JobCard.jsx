@@ -90,6 +90,37 @@ const Icons = {
       <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
     </svg>
   ),
+  ai: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/>
+    </svg>
+  ),
+}
+
+// Source configuration with icons and colors
+const getSourceConfig = (source) => {
+  const sourceLower = (source || '').toLowerCase()
+
+  if (sourceLower.includes('linkedin')) {
+    return { icon: Icons.linkedin, label: 'LI', fullLabel: 'LinkedIn', color: 'bg-blue-500/10 text-blue-400 border-blue-500/30', type: 'extension' }
+  }
+  if (sourceLower.includes('indeed')) {
+    return { icon: Icons.indeed, label: 'IN', fullLabel: 'Indeed', color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30', type: 'extension' }
+  }
+  if (sourceLower.includes('glassdoor')) {
+    return { icon: Icons.glassdoor, label: 'GD', fullLabel: 'Glassdoor', color: 'bg-green-500/10 text-green-400 border-green-500/30', type: 'extension' }
+  }
+  if (sourceLower.includes('ai') || sourceLower.includes('remoteok') || sourceLower.includes('remotive') || sourceLower.includes('jobicy') || sourceLower.includes('arbeitnow')) {
+    // Extract the actual source from "AI (RemoteOK)" format
+    const match = source?.match(/\(([^)]+)\)/)
+    const aiSource = match ? match[1] : ''
+    const shortSource = aiSource ? aiSource.slice(0, 3).toUpperCase() : 'AI'
+    return { icon: Icons.ai, label: shortSource, fullLabel: `AI - ${aiSource || 'Search'}`, color: 'bg-purple-500/10 text-purple-400 border-purple-500/30', type: 'ai' }
+  }
+  if (sourceLower.includes('extension')) {
+    return { icon: Icons.manual, label: 'EXT', fullLabel: 'Extension', color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30', type: 'extension' }
+  }
+  return { icon: Icons.manual, label: 'MAN', fullLabel: 'Manual', color: 'bg-gray-500/10 text-gray-400 border-gray-500/30', type: 'manual' }
 }
 
 const sourceIcons = {
@@ -97,6 +128,7 @@ const sourceIcons = {
   indeed: Icons.indeed,
   glassdoor: Icons.glassdoor,
   manual: Icons.manual,
+  ai: Icons.ai,
 }
 
 const jobTypeIcons = {
@@ -262,30 +294,41 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
       </div>
 
       {/* Footer */}
-      <div className={`flex items-center justify-between pt-3 border-t ${
+      <div className={`flex items-center justify-between gap-2 pt-3 border-t overflow-hidden ${
         isDark ? 'border-white/5' : 'border-black/5'
       }`}>
         {/* Source & Status */}
-        <div className="flex items-center gap-2">
-          <span className={isDark ? 'text-gray-500' : 'text-gray-400'} title={job.source}>
-            {sourceIcons[job.source] || sourceIcons.manual}
-          </span>
-          <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium border status-${job.status}`}>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {/* Source Badge */}
+          {(() => {
+            const sourceConfig = getSourceConfig(job.source)
+            return (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium border ${sourceConfig.color}`}
+                title={sourceConfig.fullLabel}
+              >
+                {sourceConfig.icon}
+                {sourceConfig.label}
+              </span>
+            )
+          })()}
+          {/* Status Badge */}
+          <span className={`px-2 py-1 rounded-lg text-[10px] font-medium border status-${job.status}`}>
             {status.label}
           </span>
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
           {/* AI Analysis Button */}
           <motion.button
             whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
+            whileTap={{ scale: 0.95 }}
             onClick={(e) => {
               e.stopPropagation()
               onAIAnalysis?.(job)
             }}
-            className="p-1.5 rounded-md bg-gradient-to-r from-purple-500/10 to-cyan-500/10 text-purple-400 hover:from-purple-500/20 hover:to-cyan-500/20"
+            className="p-1.5 rounded-lg bg-gradient-to-r from-purple-500/10 to-cyan-500/10 text-purple-400 hover:from-purple-500/20 hover:to-cyan-500/20"
             title="AI Analysis"
           >
             {Icons.sparkles}
@@ -293,13 +336,13 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
           {/* Cover Letter Button */}
           <motion.button
             whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
+            whileTap={{ scale: 0.95 }}
             onClick={(e) => {
               e.stopPropagation()
               onCoverLetter?.(job)
             }}
-            className="p-1.5 rounded-md bg-neon-green/10 text-neon-green hover:bg-neon-green/20"
-            title="Generate Cover Letter"
+            className="p-1.5 rounded-lg bg-neon-green/10 text-neon-green hover:bg-neon-green/20"
+            title="Cover Letter"
           >
             {Icons.document}
           </motion.button>
@@ -307,12 +350,12 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
           {onResumeMatcher && (
             <motion.button
               whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
+              whileTap={{ scale: 0.95 }}
               onClick={(e) => {
                 e.stopPropagation()
                 onResumeMatcher?.(job)
               }}
-              className="p-1.5 rounded-md bg-neon-cyan/10 text-neon-cyan hover:bg-neon-cyan/20"
+              className="p-1.5 rounded-lg bg-neon-cyan/10 text-neon-cyan hover:bg-neon-cyan/20"
               title="Resume Matcher"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -326,12 +369,12 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
           {onCompanyResearch && (
             <motion.button
               whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
+              whileTap={{ scale: 0.95 }}
               onClick={(e) => {
                 e.stopPropagation()
                 onCompanyResearch?.(job)
               }}
-              className="p-1.5 rounded-md bg-neon-purple/10 text-neon-purple hover:bg-neon-purple/20"
+              className="p-1.5 rounded-lg bg-neon-purple/10 text-neon-purple hover:bg-neon-purple/20"
               title="Company Research"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -345,41 +388,41 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
           {job.status === 'saved' && (
             <motion.button
               whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
+              whileTap={{ scale: 0.95 }}
               onClick={(e) => {
                 e.stopPropagation()
                 onStatusChange?.(job.id, 'applied')
               }}
-              className="p-1.5 rounded-md bg-neon-cyan/10 text-neon-cyan hover:bg-neon-cyan/20"
-              title="Mark as Applied"
+              className="p-1.5 rounded-lg bg-neon-cyan/10 text-neon-cyan hover:bg-neon-cyan/20"
+              title="Mark Applied"
             >
               {Icons.send}
             </motion.button>
           )}
           <motion.button
             whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
+            whileTap={{ scale: 0.95 }}
             onClick={(e) => {
               e.stopPropagation()
               window.open(job.url, '_blank')
             }}
-            className={`p-1.5 rounded-md ${
+            className={`p-1.5 rounded-lg ${
               isDark
                 ? 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white'
                 : 'bg-black/5 text-gray-500 hover:bg-black/10 hover:text-gray-900'
             }`}
-            title="Open Job Link"
+            title="Open Link"
           >
             {Icons.link}
           </motion.button>
           <motion.button
             whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
+            whileTap={{ scale: 0.95 }}
             onClick={(e) => {
               e.stopPropagation()
               onDelete?.(job.id)
             }}
-            className="p-1.5 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20"
+            className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20"
             title="Delete"
           >
             {Icons.trash}
@@ -388,19 +431,19 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
           {onToggleComparison && (
             <motion.button
               whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
+              whileTap={{ scale: 0.95 }}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleComparison(job)
               }}
-              className={`p-1.5 rounded-md transition-all ${
+              className={`p-1.5 rounded-lg transition-all ${
                 isSelectedForComparison
                   ? 'bg-neon-purple text-white'
                   : isDark
                     ? 'bg-white/5 text-gray-400 hover:bg-neon-purple/20 hover:text-neon-purple'
                     : 'bg-gray-100 text-gray-500 hover:bg-purple-100 hover:text-purple-600'
               }`}
-              title={isSelectedForComparison ? 'Remove from comparison' : 'Add to comparison'}
+              title={isSelectedForComparison ? 'Remove' : 'Compare'}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <rect x="3" y="3" width="7" height="7" rx="1"/>

@@ -18,12 +18,16 @@ export const PLANS = {
       referrals: false,
       marketInsights: 'view_only', // can view but not full features
       skillGap: false,
+      interviewPrep: 'basic', // only quick practice
+      learningPaths: false,
+      aiJobFinder: 'basic', // 1 source only
     },
     features: [
       '10 jobs via extension',
       'Basic job tracking',
       'Application pipeline',
       'View analytics',
+      'Basic Interview Practice',
     ],
   },
   pro: {
@@ -41,6 +45,9 @@ export const PLANS = {
       referrals: true,
       marketInsights: true,
       skillGap: true,
+      interviewPrep: true, // full access
+      learningPaths: true,
+      aiJobFinder: true, // 3 sources + AI matching
     },
     features: [
       '50 jobs via extension',
@@ -51,6 +58,9 @@ export const PLANS = {
       'Referral Network',
       'Market Insights',
       'Skill Gap Analysis',
+      'AI Interview Coach',
+      'Learning Path Generator',
+      'AI Job Finder (3 sources)',
       '7-day free trial',
     ],
     aiModel: 'groq', // Basic AI
@@ -69,11 +79,17 @@ export const PLANS = {
       referrals: true,
       marketInsights: true,
       skillGap: true,
+      interviewPrep: true, // full access
+      learningPaths: true,
+      aiJobFinder: 'full', // all 4 sources + advanced AI
     },
     features: [
       'Unlimited jobs',
       'Premium AI (Claude/GPT-4)',
       'All Pro features',
+      'AI Interview Coach',
+      'Learning Path Generator',
+      'AI Job Finder (4 sources)',
       'Priority support',
       'Early access features',
       'API access',

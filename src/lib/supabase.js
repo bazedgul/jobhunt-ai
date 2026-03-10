@@ -239,18 +239,34 @@ export const jobsApi = {
   async add(job, userId) {
     if (!supabase) return { data: null, error: 'Supabase not configured' }
 
+    // Minimal job data - only essential fields that definitely exist
     const jobWithUser = {
-      ...job,
-      user_id: userId
+      title: String(job.title || 'Untitled').slice(0, 255),
+      company: String(job.company || 'Unknown').slice(0, 255),
+      location: String(job.location || '').slice(0, 255),
+      status: job.status || 'saved',
+      url: String(job.url || '').slice(0, 500),
+      source: String(job.source || '').slice(0, 100),
+      user_id: userId,
     }
 
-    const { data, error } = await supabase
-      .from('jobs')
-      .insert(jobWithUser)
-      .select()
-      .single()
+    try {
+      console.log('Inserting job:', jobWithUser)
+      const { data, error } = await supabase
+        .from('jobs')
+        .insert(jobWithUser)
+        .select()
 
-    return { data, error }
+      if (error) {
+        console.error('Supabase insert error:', error.message, error.details, error.hint)
+        return { data: null, error }
+      }
+
+      return { data: data?.[0] || null, error: null }
+    } catch (err) {
+      console.error('Supabase add error:', err)
+      return { data: null, error: err.message }
+    }
   },
 
   // Update job

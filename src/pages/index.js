@@ -3,6 +3,9 @@ export { default as JobsListPage } from './JobsListPage'
 export { default as SettingsPage } from './SettingsPage'
 export { default as AnalyticsPage } from './AnalyticsPage'
 export { default as LandingPage } from './LandingPage'
+export { default as InterviewPrepPage } from './InterviewPrepPage'
+export { default as LearningHubPage } from './LearningHubPage'
+export { default as AIJobFinderPage } from './AIJobFinderPage'
 
 // Re-export from components (these will be moved later)
 export { default as SkillGapPage } from '../components/SkillGapPage'
