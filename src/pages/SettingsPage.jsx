@@ -300,7 +300,7 @@ function SettingsPage({
 
           {/* Version Info */}
           <div className={`text-center py-4 text-xs ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>
-            JobHunt AI v1.1.0
+            JobHunt AI v1.2.0
           </div>
         </div>
       )}

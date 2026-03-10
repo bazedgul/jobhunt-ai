@@ -46,6 +46,7 @@ import ProtectedRoute from './components/ProtectedRoute'
 import SubscriptionSuccessModal from './components/SubscriptionSuccessModal'
 import PlanBadge from './components/PlanBadge'
 import Onboarding from './components/Onboarding'
+import VersionUpdateModal from './components/VersionUpdateModal'
 
 // Lib
 import { supabase, isSupabaseConfigured } from './lib/supabase'
@@ -375,6 +376,9 @@ function AppContent() {
         newPlan={planChanged.to}
         previousPlan={planChanged.from}
       />
+
+      {/* Version Update Modal */}
+      <VersionUpdateModal />
 
       {/* Mobile Bottom Nav */}
       <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />

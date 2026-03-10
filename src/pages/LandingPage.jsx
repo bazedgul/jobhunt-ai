@@ -173,6 +173,11 @@ function LandingPage({ onGetStarted }) {
 
   const features = [
     {
+      icon: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>,
+      title: 'AI Job Finder',
+      description: 'Search jobs from RemoteOK, Remotive & Jobicy with AI-powered matching and recommendations.'
+    },
+    {
       icon: Icons.chrome,
       title: 'Browser Extension',
       description: 'Save jobs from LinkedIn, Indeed & Glassdoor with one click. Auto-detect job details instantly.'
@@ -203,14 +208,9 @@ function LandingPage({ onGetStarted }) {
       description: 'Never miss a deadline. Get notifications for upcoming interviews and follow-ups.'
     },
     {
-      icon: Icons.target,
-      title: 'Application Tracking',
-      description: 'Visual pipeline to track every application from saved to offer. See your progress.'
-    },
-    {
       icon: Icons.zap,
-      title: 'Market Insights',
-      description: 'Salary trends, demand analysis, and company research to make informed decisions.'
+      title: 'Multiple AI Providers',
+      description: 'Choose from OpenRouter (Free), Gemini (Pro), or Groq (Master) for AI features.'
     },
   ]
 
@@ -221,10 +221,10 @@ function LandingPage({ onGetStarted }) {
       period: null,
       features: [
         '10 jobs via extension',
+        'AI Job Finder (3 sources)',
         'Basic job tracking',
         'Application pipeline',
-        'View analytics',
-        'Email support',
+        'OpenRouter AI (Free)',
       ],
       popular: false,
       cta: 'Get Started Free'
@@ -234,12 +234,12 @@ function LandingPage({ onGetStarted }) {
       price: billingPeriod === 'monthly' ? 9 : 7,
       period: 'mo',
       features: [
-        '50 jobs via extension',
-        'AI Job Analysis (Groq)',
+        '50 jobs tracking',
+        'AI Job Finder + Gemini AI',
+        'AI Job Analysis',
         'Cover Letter Generator',
         'Resume Matcher',
         'Google Calendar Sync',
-        'Referral Network',
         '7-day free trial',
       ],
       popular: true,
@@ -251,11 +251,11 @@ function LandingPage({ onGetStarted }) {
       period: 'mo',
       features: [
         'Unlimited jobs',
-        'Premium AI (Claude/GPT-4)',
+        'Premium AI (Groq/Claude)',
         'All Pro features',
         'Priority support',
         'Early access features',
-        'API access',
+        'Interview Prep + Learning Hub',
       ],
       popular: false,
       cta: 'Upgrade to Master'
@@ -298,11 +298,11 @@ function LandingPage({ onGetStarted }) {
     },
     {
       question: 'Which job sites are supported?',
-      answer: 'Our Chrome extension works with LinkedIn, Indeed, and Glassdoor. We\'re constantly adding support for more platforms.'
+      answer: 'Our Chrome extension works with LinkedIn, Indeed, and Glassdoor. Plus, our AI Job Finder searches RemoteOK, Remotive, and Jobicy simultaneously for remote opportunities.'
     },
     {
       question: 'What AI models do you use?',
-      answer: 'Pro users get access to Groq AI for fast, quality analysis. Master users unlock premium AI models including Claude and GPT-4 for the highest quality outputs. Free users can view analytics but AI features require an upgrade.'
+      answer: 'Free users get OpenRouter (LLaMA 3.1). Pro users get Gemini 1.5 Flash for faster analysis. Master users unlock Groq (LLaMA 3.3) for premium AI features. Choose your provider on the AI Finder page.'
     },
     {
       question: 'Do you offer refunds?',

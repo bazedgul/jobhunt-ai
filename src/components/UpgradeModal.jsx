@@ -79,6 +79,26 @@ const featureDescriptions = {
     description: 'You\'ve reached your job tracking limit. Upgrade to track more opportunities.',
     icon: '💼',
   },
+  aiJobFinder: {
+    title: 'AI Job Finder',
+    description: 'Search jobs from multiple sources (RemoteOK, Remotive, Jobicy) with AI-powered matching.',
+    icon: '🔍',
+  },
+  aiProvider: {
+    title: 'Premium AI Provider',
+    description: 'Access faster AI models like Gemini (Pro) and Groq (Master) for better results.',
+    icon: '⚡',
+  },
+  interviewPrep: {
+    title: 'Interview Prep',
+    description: 'AI-powered interview preparation with practice questions and feedback.',
+    icon: '🎤',
+  },
+  learningHub: {
+    title: 'Learning Hub',
+    description: 'Personalized learning paths to help you acquire skills for your dream job.',
+    icon: '📚',
+  },
   general: {
     title: 'Upgrade Your Plan',
     description: 'Unlock all premium features and supercharge your job hunt with AI-powered tools.',
@@ -97,7 +117,7 @@ const subscriptionPlans = [
     color: 'cyan',
     popular: true,
     trial: true,
-    features: ['50 jobs tracking', 'AI Job Analysis', 'Cover Letter Generator', 'Resume Matcher', 'Calendar Sync'],
+    features: ['50 jobs tracking', 'AI Job Finder + Gemini', 'Cover Letter Generator', 'Resume Matcher', 'Calendar Sync'],
   },
   {
     id: 'pro_yearly',
@@ -117,7 +137,7 @@ const subscriptionPlans = [
     period: 'month',
     icon: 'crown',
     color: 'purple',
-    features: ['Unlimited jobs', 'Premium AI (Claude/GPT-4)', 'All Pro features', 'Priority support'],
+    features: ['Unlimited jobs', 'Premium AI (Groq)', 'Interview Prep', 'Learning Hub', 'Priority support'],
   },
   {
     id: 'master_yearly',

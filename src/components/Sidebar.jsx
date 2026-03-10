@@ -410,9 +410,9 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
           ))}
         </MenuSection>
 
-        {/* Learn Hub Section */}
+        {/* Learning Hub Section */}
         <MenuSection
-          title="Learn Hub"
+          title="Learning Hub"
           icon={
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
