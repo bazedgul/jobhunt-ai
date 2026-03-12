@@ -147,47 +147,67 @@ export function UserProfileProvider({ children }) {
     if (!user) return
 
     setLoading(true)
+
+    // Hard timeout - no matter what, stop loading after 5s
+    const hardTimeout = setTimeout(() => {
+      console.log('Profile hard timeout - stopping loading')
+      setLoading(false)
+    }, 5000)
+
     try {
-      // Ensure profile exists first
-      await ensureProfileExists()
+      // Check if Supabase is available
+      if (!supabase) {
+        console.log('Supabase not configured, using default profile')
+        clearTimeout(hardTimeout)
+        setLoading(false)
+        return
+      }
+
+      // Ensure profile exists first (quick, non-blocking)
+      ensureProfileExists().catch(e => console.warn('Ensure profile:', e.message))
 
       // Load profile
       const { data: profileData, error: profileError } = await supabase
         .from('user_profiles')
         .select('*')
         .eq('user_id', user.id)
-        .single()
+        .maybeSingle()
+
+      clearTimeout(hardTimeout)
 
       if (profileData && !profileError) {
         setProfile({ ...DEFAULT_PROFILE, ...profileData })
         setProfileExists(true)
+      } else if (profileError) {
+        console.warn('Profile load warning:', profileError.message)
       }
 
-      // Load skills
-      const { data: skillsData } = await supabase
+      // Load skills (non-blocking, don't let it fail the whole load)
+      supabase
         .from('user_skills')
         .select('*')
         .eq('user_id', user.id)
         .order('ai_rating', { ascending: false })
+        .then(({ data }) => {
+          if (data) setSkills(data)
+        })
+        .catch(e => console.warn('Skills load skipped:', e.message))
 
-      if (skillsData) {
-        setSkills(skillsData)
-      }
-
-      // Load recommendations
-      const { data: recsData } = await supabase
+      // Load recommendations (non-blocking)
+      supabase
         .from('ai_recommendations')
         .select('*')
         .eq('user_id', user.id)
         .eq('status', 'pending')
         .order('priority', { ascending: false })
         .limit(10)
-
-      if (recsData) {
-        setRecommendations(recsData)
-      }
+        .then(({ data }) => {
+          if (data) setRecommendations(data)
+        })
+        .catch(e => console.warn('Recommendations load skipped:', e.message))
 
     } catch (error) {
+      clearTimeout(hardTimeout)
       console.error('Error loading profile:', error)
     } finally {
       setLoading(false)
@@ -251,8 +271,13 @@ export function UserProfileProvider({ children }) {
 
       console.log('Updating profile with:', Object.keys(sanitizedUpdates))
 
+      // Add timeout protection for update
+      const updateTimeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Profile update timeout. Please try again.')), 15000)
+      )
+
       // Try UPDATE first (safer than upsert)
-      const { data, error } = await supabase
+      const updateQuery = supabase
         .from('user_profiles')
         .update({
           ...sanitizedUpdates,
@@ -260,7 +285,9 @@ export function UserProfileProvider({ children }) {
         })
         .eq('user_id', user.id)
         .select()
-        .single()
+        .maybeSingle() // Changed from .single() to avoid error
+
+      const { data, error } = await Promise.race([updateQuery, updateTimeout])
 
       if (error) {
         console.error('Update error:', error)
@@ -544,43 +571,45 @@ export function UserProfileProvider({ children }) {
   }, [profile, skills])
 
   // Get profile completion percentage
+  // Focus on required fields: Name, Headline, Resume, Target Roles, Experience Level
   const getProfileCompletion = useCallback(() => {
     let completion = 0
-    let total = 0
 
-    // Basic info (20%)
-    total += 20
-    if (profile.full_name) completion += 5
-    if (profile.headline) completion += 5
-    if (profile.location) completion += 5
-    if (profile.photo_url) completion += 5
+    // Required fields (80% total)
+    // Full Name - 15%
+    if (profile.full_name?.trim()) completion += 15
 
-    // Resume (25%)
-    total += 25
-    if (profile.resume_url) completion += 10
-    if (profile.parsed_skills?.length > 0) completion += 5
-    if (profile.parsed_experience?.length > 0) completion += 5
-    if (profile.parsed_education?.length > 0) completion += 5
+    // Job Position/Headline - 15%
+    if (profile.headline?.trim()) completion += 15
 
-    // GitHub (20%)
-    total += 20
-    if (profile.github_username) completion += 10
-    if (Object.keys(profile.github_skills || {}).length > 0) completion += 10
+    // Resume - 25%
+    if (profile.resume_url || profile.parsed_skills?.length > 0) {
+      completion += 15
+      // Bonus for parsed content
+      if (profile.parsed_skills?.length > 0) completion += 5
+      if (profile.parsed_experience?.length > 0) completion += 5
+    }
 
-    // Preferences (20%)
-    total += 20
-    if (profile.target_roles?.length > 0) completion += 5
-    if (profile.target_locations?.length > 0) completion += 5
-    if (profile.experience_level) completion += 5
-    if (profile.salary_min) completion += 5
+    // Target Roles - 15%
+    if (profile.target_roles?.length > 0) completion += 15
 
-    // Contact (15%)
-    total += 15
-    if (profile.linkedin_url) completion += 5
-    if (profile.portfolio_url) completion += 5
-    if (profile.phone) completion += 5
+    // Experience Level - 10%
+    if (profile.experience_level) completion += 10
 
-    return Math.round((completion / total) * 100)
+    // Optional fields (20% bonus)
+    // Location - 5%
+    if (profile.location?.trim()) completion += 5
+
+    // LinkedIn/Portfolio - 5%
+    if (profile.linkedin_url || profile.portfolio_url) completion += 5
+
+    // GitHub or additional skills - 5%
+    if (profile.github_username || Object.keys(profile.github_skills || {}).length > 0) completion += 5
+
+    // Salary expectations - 5%
+    if (profile.salary_min || profile.salary_max) completion += 5
+
+    return Math.min(100, completion)
   }, [profile])
 
   const value = {

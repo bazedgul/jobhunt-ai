@@ -134,12 +134,33 @@ export function SubscriptionProvider({ children }) {
   }, [user])
 
   const loadSubscription = async () => {
+    // Hard timeout - no matter what, stop loading after 5s
+    const hardTimeout = setTimeout(() => {
+      console.log('Subscription hard timeout - using defaults')
+      setLoading(false)
+    }, 5000)
+
     try {
       // First check localStorage (for quick load)
       const cached = localStorage.getItem(`subscription_${user.id}`)
       if (cached) {
-        const parsed = JSON.parse(cached)
-        setSubscription(parsed)
+        try {
+          const parsed = JSON.parse(cached)
+          setSubscription(parsed)
+          // If we have cached data, we can set loading false immediately
+          setLoading(false)
+        } catch (e) {
+          // Invalid cached data, clear it
+          localStorage.removeItem(`subscription_${user.id}`)
+        }
+      }
+
+      // Check if Supabase is available
+      if (!supabase) {
+        console.log('Supabase not configured, using free plan')
+        clearTimeout(hardTimeout)
+        setLoading(false)
+        return
       }
 
       // Try to load from Supabase
@@ -147,7 +168,9 @@ export function SubscriptionProvider({ children }) {
         .from('user_subscriptions')
         .select('*')
         .eq('user_id', user.id)
-        .single()
+        .maybeSingle()
+
+      clearTimeout(hardTimeout)
 
       let userPlan = 'free'
       let userStatus = 'active'

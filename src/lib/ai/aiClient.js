@@ -1,6 +1,7 @@
 /**
  * Universal AI Client
  * Routes requests to the correct provider based on settings
+ * Production-ready with timeouts and error handling
  */
 
 import {
@@ -11,6 +12,10 @@ import {
   getProviderApiKey,
   hasValidApiKey,
 } from './providers'
+import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+
+// Default timeout for AI calls
+const AI_TIMEOUT = 45000 // 45 seconds
 
 // AI Settings storage key
 const AI_SETTINGS_KEY = 'ai_settings'
@@ -145,11 +150,11 @@ const callProvider = async (provider, apiKey, options) => {
     body.response_format = { type: 'json_object' }
   }
 
-  const response = await fetch(provider.url, {
+  const response = await fetchWithTimeout(provider.url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-  })
+  }, AI_TIMEOUT)
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
@@ -199,11 +204,11 @@ const callGemini = async (provider, apiKey, options) => {
     body.generationConfig.responseMimeType = 'application/json'
   }
 
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  })
+  }, AI_TIMEOUT)
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))

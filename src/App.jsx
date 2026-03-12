@@ -400,23 +400,46 @@ function AuthWrapper() {
   useEffect(() => {
     const checkOnboarding = async () => {
       if (user && !onboardingChecked) {
+        // Set a hard timeout - no matter what, mark as checked after 5s
+        const hardTimeout = setTimeout(() => {
+          console.log('Hard timeout triggered - forcing onboarding checked')
+          setOnboardingChecked(true)
+          setShowOnboarding(false)
+        }, 5000)
+
         try {
-          const { data } = await supabase
+          // Quick check if Supabase is available
+          if (!supabase) {
+            console.log('Supabase not configured, skipping onboarding check')
+            setOnboardingChecked(true)
+            setShowOnboarding(false)
+            clearTimeout(hardTimeout)
+            return
+          }
+
+          const { data, error } = await supabase
             .from('user_profiles')
             .select('onboarding_complete')
             .eq('user_id', user.id)
-            .single()
+            .maybeSingle()
 
-          // Show onboarding if profile doesn't exist or onboarding not complete
-          if (!data || !data.onboarding_complete) {
+          clearTimeout(hardTimeout)
+
+          if (error) {
+            console.log('Onboarding check error:', error.message)
+            setShowOnboarding(false)
+          } else if (!data || !data.onboarding_complete) {
             setShowOnboarding(true)
+          } else {
+            setShowOnboarding(false)
           }
         } catch (error) {
-          // If error (like table not found), show onboarding
-          console.log('Onboarding check:', error)
-          setShowOnboarding(true)
+          clearTimeout(hardTimeout)
+          console.log('Onboarding check failed:', error.message)
+          setShowOnboarding(false)
+        } finally {
+          setOnboardingChecked(true)
         }
-        setOnboardingChecked(true)
       }
     }
 

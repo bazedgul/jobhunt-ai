@@ -28,12 +28,11 @@ export const AuthProvider = ({ children }) => {
         .from('user_roles')
         .select('role')
         .eq('user_id', userId)
-        .single()
+        .maybeSingle() // Use maybeSingle to avoid error when no row found
 
       // Handle table not found or no rows
       if (error) {
         console.log('User role fetch:', error.message)
-        // Check if super admin by email
         return 'user'
       }
 
@@ -51,6 +50,12 @@ export const AuthProvider = ({ children }) => {
       return
     }
 
+    // Hard timeout - no matter what, stop loading after 5s
+    const hardTimeout = setTimeout(() => {
+      console.log('Auth hard timeout - stopping loading')
+      setLoading(false)
+    }, 5000)
+
     // Clean up OAuth tokens from URL (after Google/OAuth login)
     const cleanupAuthUrl = () => {
       if (window.location.hash && window.location.hash.includes('access_token')) {
@@ -67,6 +72,7 @@ export const AuthProvider = ({ children }) => {
 
         if (error) {
           console.error('Session error:', error)
+          clearTimeout(hardTimeout)
           setLoading(false)
           return
         }
@@ -75,16 +81,18 @@ export const AuthProvider = ({ children }) => {
           setUser(session.user)
           // Clean up URL after successful OAuth login
           cleanupAuthUrl()
-          // Check super admin by email first
+          // Check super admin by email first (non-blocking role fetch)
           if (session.user.email === 'bazedmmii@gmail.com') {
             setUserRole('super_admin')
           } else {
-            const role = await fetchUserRole(session.user.id)
-            setUserRole(role)
+            // Don't await - let it happen in background
+            fetchUserRole(session.user.id).then(role => setUserRole(role))
           }
         }
+        clearTimeout(hardTimeout)
       } catch (error) {
         console.error('Error initializing auth:', error)
+        clearTimeout(hardTimeout)
       } finally {
         setLoading(false)
       }
@@ -101,12 +109,12 @@ export const AuthProvider = ({ children }) => {
           if (event === 'SIGNED_IN') {
             cleanupAuthUrl()
           }
-          // Check super admin by email first
+          // Check super admin by email first (non-blocking role fetch)
           if (session.user.email === 'bazedmmii@gmail.com') {
             setUserRole('super_admin')
           } else {
-            const role = await fetchUserRole(session.user.id)
-            setUserRole(role)
+            // Don't await - let it happen in background
+            fetchUserRole(session.user.id).then(role => setUserRole(role))
           }
         } else {
           setUser(null)
@@ -117,6 +125,7 @@ export const AuthProvider = ({ children }) => {
     )
 
     return () => {
+      clearTimeout(hardTimeout)
       subscription?.unsubscribe()
     }
   }, [])

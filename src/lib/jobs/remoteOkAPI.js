@@ -1,8 +1,11 @@
 /**
  * RemoteOK API - Remote Jobs
  * Free, unlimited requests
+ * Production-ready with timeouts
  * https://remoteok.com/api
  */
+
+import { fetchWithTimeout } from '../utils/fetchWithTimeout'
 
 // CORS proxies (fallback chain)
 const CORS_PROXIES = [
@@ -12,6 +15,7 @@ const CORS_PROXIES = [
 ]
 
 const BASE_URL = 'https://remoteok.com/api'
+const API_TIMEOUT = 15000 // 15 seconds per proxy attempt
 
 // Normalize job data to common format
 const normalizeJob = (job) => ({
@@ -41,21 +45,25 @@ const parseSalary = (salary) => {
 }
 
 /**
- * Fetch with CORS proxy fallback
+ * Fetch with CORS proxy fallback and timeout
  */
 const fetchWithProxy = async (url) => {
+  let lastError = null
+
   for (const proxy of CORS_PROXIES) {
     try {
       const proxyUrl = `${proxy}${encodeURIComponent(url)}`
-      const response = await fetch(proxyUrl, { timeout: 10000 })
+      const response = await fetchWithTimeout(proxyUrl, {}, API_TIMEOUT)
       if (response.ok) {
         return response
       }
     } catch (e) {
-      console.log(`Proxy ${proxy} failed, trying next...`)
+      lastError = e
+      console.log(`Proxy ${proxy} failed:`, e.message)
     }
   }
-  throw new Error('All CORS proxies failed')
+
+  throw new Error(lastError?.message || 'All CORS proxies failed')
 }
 
 /**

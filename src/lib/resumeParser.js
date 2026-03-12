@@ -2,10 +2,17 @@
  * AI Resume Parser
  *
  * Uses Groq AI to extract structured data from resumes
+ * Production-ready with timeouts and error handling
  */
+
+import { fetchWithTimeout } from './utils/fetchWithTimeout'
 
 const GROQ_API_KEY = import.meta.env.VITE_GROQ_API_KEY || ''
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
+
+// Timeouts
+const AI_TIMEOUT = 45000 // 45 seconds for AI calls
+const PDF_LOAD_TIMEOUT = 15000 // 15 seconds for PDF.js CDN
 
 /**
  * Check if parser is configured
@@ -15,21 +22,29 @@ export const isParserConfigured = () => {
 }
 
 /**
- * Load PDF.js library dynamically
+ * Load PDF.js library dynamically with timeout
  */
 const loadPdfJs = async () => {
   if (window.pdfjsLib) return window.pdfjsLib
 
-  // Load PDF.js from CDN
+  // Load PDF.js from CDN with timeout
   return new Promise((resolve, reject) => {
+    const timeoutId = setTimeout(() => {
+      reject(new Error('PDF.js CDN load timeout. Please try again.'))
+    }, PDF_LOAD_TIMEOUT)
+
     const script = document.createElement('script')
     script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'
     script.onload = () => {
+      clearTimeout(timeoutId)
       window.pdfjsLib.GlobalWorkerOptions.workerSrc =
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
       resolve(window.pdfjsLib)
     }
-    script.onerror = () => reject(new Error('Failed to load PDF.js'))
+    script.onerror = () => {
+      clearTimeout(timeoutId)
+      reject(new Error('Failed to load PDF.js from CDN'))
+    }
     document.head.appendChild(script)
   })
 }
@@ -179,7 +194,7 @@ For experience level:
 If information is not found, use null or empty arrays.`
 
   try {
-    const response = await fetch(GROQ_API_URL, {
+    const response = await fetchWithTimeout(GROQ_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -195,11 +210,11 @@ If information is not found, use null or empty arrays.`
         max_tokens: 4000,
         response_format: { type: 'json_object' },
       }),
-    })
+    }, AI_TIMEOUT)
 
     if (!response.ok) {
-      const error = await response.json()
-      throw new Error(error.error?.message || 'Failed to parse resume')
+      const error = await response.json().catch(() => ({}))
+      throw new Error(error.error?.message || `AI API error: ${response.status}`)
     }
 
     const data = await response.json()
@@ -212,6 +227,9 @@ If information is not found, use null or empty arrays.`
     return JSON.parse(content)
   } catch (error) {
     console.error('Error parsing resume:', error)
+    if (error.message.includes('timed out')) {
+      throw new Error('AI is taking too long. Please try again.')
+    }
     throw error
   }
 }
@@ -252,7 +270,7 @@ Return a JSON object with this structure:
 }`
 
   try {
-    const response = await fetch(GROQ_API_URL, {
+    const response = await fetchWithTimeout(GROQ_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -268,10 +286,11 @@ Return a JSON object with this structure:
         max_tokens: 2000,
         response_format: { type: 'json_object' },
       }),
-    })
+    }, AI_TIMEOUT)
 
     if (!response.ok) {
-      throw new Error('Failed to analyze resume')
+      const error = await response.json().catch(() => ({}))
+      throw new Error(error.error?.message || 'Failed to analyze resume')
     }
 
     const data = await response.json()
@@ -280,6 +299,9 @@ Return a JSON object with this structure:
     return JSON.parse(content)
   } catch (error) {
     console.error('Error analyzing resume:', error)
+    if (error.message.includes('timed out')) {
+      throw new Error('Analysis is taking too long. Please try again.')
+    }
     throw error
   }
 }
@@ -336,7 +358,7 @@ Return a JSON object with this structure:
 }`
 
   try {
-    const response = await fetch(GROQ_API_URL, {
+    const response = await fetchWithTimeout(GROQ_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -355,10 +377,11 @@ Return a JSON object with this structure:
         max_tokens: 3000,
         response_format: { type: 'json_object' },
       }),
-    })
+    }, AI_TIMEOUT)
 
     if (!response.ok) {
-      throw new Error('Failed to match resume to job')
+      const error = await response.json().catch(() => ({}))
+      throw new Error(error.error?.message || 'Failed to match resume to job')
     }
 
     const data = await response.json()
@@ -367,6 +390,9 @@ Return a JSON object with this structure:
     return JSON.parse(content)
   } catch (error) {
     console.error('Error matching resume to job:', error)
+    if (error.message.includes('timed out')) {
+      throw new Error('Matching is taking too long. Please try again.')
+    }
     throw error
   }
 }
@@ -445,7 +471,7 @@ Return a JSON object with this structure:
 }`
 
   try {
-    const response = await fetch(GROQ_API_URL, {
+    const response = await fetchWithTimeout(GROQ_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -464,10 +490,11 @@ Return a JSON object with this structure:
         max_tokens: 4000,
         response_format: { type: 'json_object' },
       }),
-    })
+    }, AI_TIMEOUT)
 
     if (!response.ok) {
-      throw new Error('Failed to generate skill gap analysis')
+      const error = await response.json().catch(() => ({}))
+      throw new Error(error.error?.message || 'Failed to generate skill gap analysis')
     }
 
     const data = await response.json()
@@ -476,6 +503,9 @@ Return a JSON object with this structure:
     return JSON.parse(content)
   } catch (error) {
     console.error('Error generating skill gap analysis:', error)
+    if (error.message.includes('timed out')) {
+      throw new Error('Analysis is taking too long. Please try again.')
+    }
     throw error
   }
 }

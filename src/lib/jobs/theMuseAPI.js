@@ -1,12 +1,16 @@
 /**
  * The Muse API - US Tech & Corporate Jobs
  * Free, unlimited requests
+ * Production-ready with timeouts
  * https://www.themuse.com/developers/api/v2
  */
+
+import { fetchWithTimeout } from '../utils/fetchWithTimeout'
 
 // Use CORS proxy for browser requests
 const CORS_PROXY = 'https://api.allorigins.win/raw?url='
 const BASE_URL = 'https://www.themuse.com/api/public/jobs'
+const API_TIMEOUT = 15000 // 15 seconds
 
 // Job categories mapping
 const CATEGORIES = {
@@ -78,9 +82,9 @@ export const fetchTheMuseJobs = async ({
       url.searchParams.set('level', level)
     }
 
-    // Use CORS proxy
+    // Use CORS proxy with timeout
     const proxyUrl = `${CORS_PROXY}${encodeURIComponent(url.toString())}`
-    const response = await fetch(proxyUrl)
+    const response = await fetchWithTimeout(proxyUrl, {}, API_TIMEOUT)
 
     if (!response.ok) {
       throw new Error(`The Muse API error: ${response.status}`)

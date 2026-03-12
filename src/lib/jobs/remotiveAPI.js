@@ -1,8 +1,11 @@
 /**
  * Remotive API - Remote Jobs
  * Free, no API key required
+ * Production-ready with timeouts
  * https://remotive.com/api/remote-jobs
  */
+
+import { fetchWithTimeout } from '../utils/fetchWithTimeout'
 
 // CORS proxies (fallback chain)
 const CORS_PROXIES = [
@@ -12,23 +15,28 @@ const CORS_PROXIES = [
 ]
 
 const API_URL = 'https://remotive.com/api/remote-jobs'
+const API_TIMEOUT = 15000 // 15 seconds per proxy attempt
 
 /**
- * Fetch with CORS proxy fallback
+ * Fetch with CORS proxy fallback and timeout
  */
 const fetchWithProxy = async (url) => {
+  let lastError = null
+
   for (const proxy of CORS_PROXIES) {
     try {
       const proxyUrl = `${proxy}${encodeURIComponent(url)}`
-      const response = await fetch(proxyUrl)
+      const response = await fetchWithTimeout(proxyUrl, {}, API_TIMEOUT)
       if (response.ok) {
         return response
       }
     } catch (e) {
-      console.log(`Proxy ${proxy} failed, trying next...`)
+      lastError = e
+      console.log(`Proxy ${proxy} failed:`, e.message)
     }
   }
-  throw new Error('All CORS proxies failed')
+
+  throw new Error(lastError?.message || 'All CORS proxies failed')
 }
 
 const normalizeJob = (job) => ({

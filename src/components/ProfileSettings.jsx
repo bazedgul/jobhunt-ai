@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
 import { useUserProfile } from '../context/UserProfileContext'
 import { useToast } from './Toast'
 import { getFullGitHubProfile } from '../lib/github'
 import { parseResumeWithAI, analyzeResumeQuality, extractTextFromFile, isParserConfigured } from '../lib/resumeParser'
+import { validators } from '../lib/utils/fetchWithTimeout'
 
 const Icons = {
   user: (
@@ -139,6 +140,21 @@ function SectionCard({ title, icon, children, isDark }) {
   )
 }
 
+// Error display component
+function FieldError({ error }) {
+  if (!error) return null
+  return (
+    <p className="text-red-500 text-xs mt-1 flex items-center gap-1">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      {error}
+    </p>
+  )
+}
+
 function ProfileSettings() {
   const { isDark } = useTheme()
   const toast = useToast()
@@ -157,6 +173,7 @@ function ProfileSettings() {
 
   // Local form state
   const [formData, setFormData] = useState({})
+  const [formErrors, setFormErrors] = useState({})
   const [resumeFile, setResumeFile] = useState(null)
   const [uploadedResume, setUploadedResume] = useState(null) // Track just uploaded resume
   const [parsingResume, setParsingResume] = useState(false)
@@ -165,6 +182,86 @@ function ProfileSettings() {
   const [customRole, setCustomRole] = useState('')
   const [customLocation, setCustomLocation] = useState('')
   const [saveProgress, setSaveProgress] = useState(0)
+
+  // Required fields configuration
+  const REQUIRED_FIELDS = {
+    full_name: 'Full Name',
+    headline: 'Job Position/Headline',
+    target_roles: 'Target Roles',
+    experience_level: 'Experience Level',
+  }
+
+  // Form validation
+  const validateField = useCallback((field, value, checkRequired = false) => {
+    // Check required first
+    if (checkRequired && REQUIRED_FIELDS[field]) {
+      if (Array.isArray(value)) {
+        if (!value || value.length === 0) {
+          return `${REQUIRED_FIELDS[field]} is required`
+        }
+      } else if (!value || (typeof value === 'string' && !value.trim())) {
+        return `${REQUIRED_FIELDS[field]} is required`
+      }
+    }
+
+    // Then check format
+    switch (field) {
+      case 'full_name':
+        if (value && value.trim().length < 2) return 'Name must be at least 2 characters'
+        return validators.maxLength(value, 100, 'Name')
+      case 'headline':
+        if (value && value.trim().length < 3) return 'Job position must be at least 3 characters'
+        return validators.maxLength(value, 150, 'Job position')
+      case 'phone':
+        return validators.phone(value)
+      case 'linkedin_url':
+        return validators.linkedinUrl(value)
+      case 'portfolio_url':
+        return validators.url(value, 'Portfolio URL')
+      case 'github_username':
+        return validators.githubUsername(value)
+      case 'salary_min':
+        return validators.salary(value, 'Minimum salary')
+      case 'salary_max':
+        return validators.salary(value, 'Maximum salary')
+      case 'career_goals':
+        return validators.maxLength(value, 1000, 'Career goals')
+      default:
+        return null
+    }
+  }, [])
+
+  const validateForm = useCallback(() => {
+    const errors = {}
+
+    // Check required fields
+    Object.keys(REQUIRED_FIELDS).forEach(field => {
+      const error = validateField(field, formData[field], true)
+      if (error) errors[field] = error
+    })
+
+    // Check resume uploaded
+    const hasResume = profile?.resume_url || profile?.parsed_skills?.length > 0 || uploadedResume
+    if (!hasResume) {
+      errors.resume = 'Please upload your resume'
+    }
+
+    // Validate optional fields format
+    const optionalFields = ['phone', 'linkedin_url', 'portfolio_url', 'salary_min', 'salary_max', 'career_goals']
+    optionalFields.forEach(field => {
+      const error = validateField(field, formData[field], false)
+      if (error) errors[field] = error
+    })
+
+    // Validate salary range
+    if (formData.salary_min && formData.salary_max) {
+      const rangeError = validators.salaryRange(formData.salary_min, formData.salary_max)
+      if (rangeError) errors.salary_range = rangeError
+    }
+
+    setFormErrors(errors)
+    return Object.keys(errors).length === 0
+  }, [formData, validateField, profile, uploadedResume])
 
   // Initialize form data from profile
   useEffect(() => {
@@ -188,9 +285,35 @@ function ProfileSettings() {
     }
   }, [profile])
 
-  // Handle input change
+  // Handle input change with validation
   const handleChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }))
+
+    // Clear error when user starts typing
+    if (formErrors[field]) {
+      setFormErrors(prev => {
+        const newErrors = { ...prev }
+        delete newErrors[field]
+        return newErrors
+      })
+    }
+
+    // For required fields, validate immediately if empty
+    if (REQUIRED_FIELDS[field]) {
+      const isEmpty = Array.isArray(value) ? value.length === 0 : !value || !value.trim()
+      if (isEmpty) {
+        setFormErrors(prev => ({ ...prev, [field]: `${REQUIRED_FIELDS[field]} is required` }))
+        return
+      }
+    }
+
+    // Validate format after a short delay
+    const error = validateField(field, value, false)
+    if (error) {
+      setTimeout(() => {
+        setFormErrors(prev => ({ ...prev, [field]: error }))
+      }, 500)
+    }
   }
 
   // Toggle array item (for multi-select)
@@ -231,8 +354,31 @@ function ProfileSettings() {
     }
   }
 
-  // Save profile with progress
+  // Save profile with progress and validation
   const handleSave = async () => {
+    // Validate form first
+    if (!validateForm()) {
+      // Collect missing required fields for better error message
+      const missingFields = []
+      if (!formData.full_name?.trim()) missingFields.push('Full Name')
+      if (!formData.headline?.trim()) missingFields.push('Job Position')
+      if (!formData.target_roles?.length) missingFields.push('Target Roles')
+      if (!formData.experience_level) missingFields.push('Experience Level')
+
+      const hasResume = profile?.resume_url || profile?.parsed_skills?.length > 0 || uploadedResume
+      if (!hasResume) missingFields.push('Resume')
+
+      if (missingFields.length > 0) {
+        toast.error(
+          'Required Fields Missing',
+          `Please fill: ${missingFields.join(', ')}`
+        )
+      } else {
+        toast.error('Validation Error', 'Please fix the errors in the form.')
+      }
+      return
+    }
+
     setSaveProgress(10)
 
     // Simulate progress
@@ -509,36 +655,44 @@ function ProfileSettings() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className={`block text-sm mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-              Full Name
+              Full Name <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
               value={formData.full_name || ''}
               onChange={(e) => handleChange('full_name', e.target.value)}
               placeholder="John Doe"
+              maxLength={100}
               className={`w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+                formErrors.full_name ? 'border-red-500' : ''
+              } ${
                 isDark
                   ? 'bg-white/5 border-white/10 text-white placeholder-gray-500'
                   : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
               }`}
             />
+            <FieldError error={formErrors.full_name} />
           </div>
 
           <div>
             <label className={`block text-sm mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-              Professional Headline
+              Job Position / Headline <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
               value={formData.headline || ''}
               onChange={(e) => handleChange('headline', e.target.value)}
               placeholder="Senior Software Engineer"
+              maxLength={150}
               className={`w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+                formErrors.headline ? 'border-red-500' : ''
+              } ${
                 isDark
                   ? 'bg-white/5 border-white/10 text-white placeholder-gray-500'
                   : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
               }`}
             />
+            <FieldError error={formErrors.headline} />
           </div>
 
           <div>
@@ -551,11 +705,14 @@ function ProfileSettings() {
               onChange={(e) => handleChange('phone', e.target.value)}
               placeholder="+1 234 567 8900"
               className={`w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+                formErrors.phone ? 'border-red-500' : ''
+              } ${
                 isDark
                   ? 'bg-white/5 border-white/10 text-white placeholder-gray-500'
                   : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
               }`}
             />
+            <FieldError error={formErrors.phone} />
           </div>
 
           <div>
@@ -585,11 +742,14 @@ function ProfileSettings() {
               onChange={(e) => handleChange('linkedin_url', e.target.value)}
               placeholder="https://linkedin.com/in/username"
               className={`w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+                formErrors.linkedin_url ? 'border-red-500' : ''
+              } ${
                 isDark
                   ? 'bg-white/5 border-white/10 text-white placeholder-gray-500'
                   : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
               }`}
             />
+            <FieldError error={formErrors.linkedin_url} />
           </div>
 
           <div>
@@ -602,17 +762,25 @@ function ProfileSettings() {
               onChange={(e) => handleChange('portfolio_url', e.target.value)}
               placeholder="https://yourportfolio.com"
               className={`w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+                formErrors.portfolio_url ? 'border-red-500' : ''
+              } ${
                 isDark
                   ? 'bg-white/5 border-white/10 text-white placeholder-gray-500'
                   : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
               }`}
             />
+            <FieldError error={formErrors.portfolio_url} />
           </div>
         </div>
       </SectionCard>
 
       {/* Resume */}
-      <SectionCard title="Resume" icon={Icons.file} isDark={isDark}>
+      <SectionCard title={<>Resume <span className="text-red-500">*</span></>} icon={Icons.file} isDark={isDark}>
+        {formErrors.resume && (
+          <div className="mb-3">
+            <FieldError error={formErrors.resume} />
+          </div>
+        )}
         {/* Show parsing state */}
         {parsingResume && (
           <div className={`flex items-center gap-3 p-4 rounded-lg mb-3 ${
@@ -788,13 +956,14 @@ function ProfileSettings() {
       </SectionCard>
 
       {/* Job Preferences */}
-      <SectionCard title="Job Preferences" icon={Icons.briefcase} isDark={isDark}>
+      <SectionCard title={<>Job Preferences <span className="text-red-500">*</span></>} icon={Icons.briefcase} isDark={isDark}>
         <div className="space-y-4">
           {/* Target Roles */}
           <div>
             <label className={`block text-sm mb-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-              Target Roles (up to 5) - {formData.target_roles?.length || 0}/5
+              Target Roles <span className="text-red-500">*</span> (up to 5) - {formData.target_roles?.length || 0}/5
             </label>
+            <FieldError error={formErrors.target_roles} />
 
             {/* Selected Roles */}
             {formData.target_roles?.length > 0 && (
@@ -938,12 +1107,14 @@ function ProfileSettings() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className={`block text-sm mb-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                Experience Level
+                Experience Level <span className="text-red-500">*</span>
               </label>
               <select
                 value={formData.experience_level || ''}
                 onChange={(e) => handleChange('experience_level', e.target.value)}
                 className={`w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+                  formErrors.experience_level ? 'border-red-500' : ''
+                } ${
                   isDark
                     ? 'bg-white/5 border-white/10 text-white'
                     : 'bg-gray-50 border-gray-200 text-gray-900'
@@ -954,6 +1125,7 @@ function ProfileSettings() {
                   <option key={level.id} value={level.id}>{level.label}</option>
                 ))}
               </select>
+              <FieldError error={formErrors.experience_level} />
             </div>
 
             <div>
@@ -985,9 +1157,13 @@ function ProfileSettings() {
               <input
                 type="number"
                 value={formData.salary_min || ''}
-                onChange={(e) => handleChange('salary_min', parseInt(e.target.value) || '')}
+                onChange={(e) => handleChange('salary_min', e.target.value ? parseInt(e.target.value) : '')}
                 placeholder="Min (e.g., 80000)"
+                min="0"
+                max="10000000"
                 className={`flex-1 px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+                  formErrors.salary_min || formErrors.salary_range ? 'border-red-500' : ''
+                } ${
                   isDark
                     ? 'bg-white/5 border-white/10 text-white placeholder-gray-500'
                     : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
@@ -997,33 +1173,45 @@ function ProfileSettings() {
               <input
                 type="number"
                 value={formData.salary_max || ''}
-                onChange={(e) => handleChange('salary_max', parseInt(e.target.value) || '')}
+                onChange={(e) => handleChange('salary_max', e.target.value ? parseInt(e.target.value) : '')}
                 placeholder="Max (e.g., 150000)"
+                min="0"
+                max="10000000"
                 className={`flex-1 px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+                  formErrors.salary_max || formErrors.salary_range ? 'border-red-500' : ''
+                } ${
                   isDark
                     ? 'bg-white/5 border-white/10 text-white placeholder-gray-500'
                     : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
                 }`}
               />
             </div>
+            <FieldError error={formErrors.salary_min || formErrors.salary_max || formErrors.salary_range} />
           </div>
 
           {/* Career Goals */}
           <div>
             <label className={`block text-sm mb-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
               Career Goals
+              <span className={`ml-2 text-xs ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                ({(formData.career_goals || '').length}/1000)
+              </span>
             </label>
             <textarea
               value={formData.career_goals || ''}
               onChange={(e) => handleChange('career_goals', e.target.value)}
               placeholder="What are your career aspirations? Where do you see yourself in 5 years?"
               rows={3}
+              maxLength={1000}
               className={`w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 resize-none ${
+                formErrors.career_goals ? 'border-red-500' : ''
+              } ${
                 isDark
                   ? 'bg-white/5 border-white/10 text-white placeholder-gray-500'
                   : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
               }`}
             />
+            <FieldError error={formErrors.career_goals} />
           </div>
         </div>
       </SectionCard>

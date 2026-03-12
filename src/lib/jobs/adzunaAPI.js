@@ -1,14 +1,18 @@
 /**
  * Adzuna API - Global Jobs (50+ countries)
  * Free tier: 250 requests/month
+ * Production-ready with timeouts
  * https://developer.adzuna.com/
  *
  * Requires: VITE_ADZUNA_APP_ID and VITE_ADZUNA_API_KEY
  */
 
+import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+
 // Use CORS proxy for browser requests
 const CORS_PROXY = 'https://api.allorigins.win/raw?url='
 const API_BASE = 'https://api.adzuna.com/v1/api/jobs'
+const API_TIMEOUT = 15000 // 15 seconds
 
 // Supported countries
 const COUNTRIES = {
@@ -113,9 +117,9 @@ export const fetchAdzunaJobs = async ({
     if (fullTime) url.searchParams.set('full_time', '1')
     if (permanent) url.searchParams.set('permanent', '1')
 
-    // Use CORS proxy
+    // Use CORS proxy with timeout
     const proxyUrl = `${CORS_PROXY}${encodeURIComponent(url.toString())}`
-    const response = await fetch(proxyUrl)
+    const response = await fetchWithTimeout(proxyUrl, {}, API_TIMEOUT)
 
     if (!response.ok) {
       throw new Error(`Adzuna API error: ${response.status}`)

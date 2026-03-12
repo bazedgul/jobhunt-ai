@@ -31,17 +31,32 @@ export function useJobs() {
 
   // Load jobs from Supabase
   const loadJobs = useCallback(async () => {
-    if (isSupabaseConfigured() && user) {
-      const { data, error } = await jobsApi.getAll(user.id)
-      if (!error && data) {
-        setJobs(data)
+    // Hard timeout - stop loading after 5s no matter what
+    const hardTimeout = setTimeout(() => {
+      console.log('Jobs load hard timeout - stopping loading')
+      setIsLoading(false)
+    }, 5000)
+
+    try {
+      if (isSupabaseConfigured() && user) {
+        const { data, error } = await jobsApi.getAll(user.id)
+        clearTimeout(hardTimeout)
+        if (!error && data) {
+          setJobs(data)
+        } else {
+          setJobs([])
+        }
       } else {
+        clearTimeout(hardTimeout)
         setJobs([])
       }
-    } else {
+    } catch (error) {
+      clearTimeout(hardTimeout)
+      console.error('Jobs load error:', error)
       setJobs([])
+    } finally {
+      setIsLoading(false)
     }
-    setIsLoading(false)
   }, [user])
 
   useEffect(() => {
