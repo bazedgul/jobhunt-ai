@@ -196,7 +196,7 @@ export function UserProfileProvider({ children }) {
 
   // Update profile (with fallback to insert)
   const updateProfile = useCallback(async (updates, fieldName = null) => {
-    if (!user) return { error: 'Not authenticated' }
+    if (!user) return { error: { message: 'Not authenticated' } }
 
     setSaving(true)
     if (fieldName) {
@@ -208,18 +208,48 @@ export function UserProfileProvider({ children }) {
       if (!profileExists) {
         const created = await ensureProfileExists()
         if (!created) {
-          throw new Error('Failed to create profile')
+          console.error('Failed to create profile - check RLS policies')
+          return { data: null, error: { message: 'Failed to create profile. Check database permissions.' } }
         }
       }
 
-      // Sanitize data - convert empty strings to null for integer fields
+      // Sanitize data
       const sanitizedUpdates = { ...updates }
+
+      // Convert empty strings to null for integer fields
       const integerFields = ['salary_min', 'salary_max', 'skill_score', 'market_fit_score', 'profile_strength', 'resume_score', 'onboarding_step']
       integerFields.forEach(field => {
         if (field in sanitizedUpdates && (sanitizedUpdates[field] === '' || sanitizedUpdates[field] === undefined)) {
           sanitizedUpdates[field] = null
         }
       })
+
+      // Ensure arrays are valid (not undefined)
+      const arrayFields = ['target_roles', 'target_locations', 'parsed_skills', 'parsed_experience', 'parsed_education', 'parsed_certifications', 'parsed_projects', 'target_companies', 'industries', 'all_skills', 'skill_gaps']
+      arrayFields.forEach(field => {
+        if (field in sanitizedUpdates) {
+          if (!Array.isArray(sanitizedUpdates[field])) {
+            sanitizedUpdates[field] = []
+          }
+        }
+      })
+
+      // Ensure objects are valid JSON (not undefined)
+      const objectFields = ['github_data', 'github_skills']
+      objectFields.forEach(field => {
+        if (field in sanitizedUpdates && sanitizedUpdates[field] === undefined) {
+          sanitizedUpdates[field] = {}
+        }
+      })
+
+      // Remove any undefined values
+      Object.keys(sanitizedUpdates).forEach(key => {
+        if (sanitizedUpdates[key] === undefined) {
+          delete sanitizedUpdates[key]
+        }
+      })
+
+      console.log('Updating profile with:', Object.keys(sanitizedUpdates))
 
       // Try UPDATE first (safer than upsert)
       const { data, error } = await supabase
@@ -233,6 +263,7 @@ export function UserProfileProvider({ children }) {
         .single()
 
       if (error) {
+        console.error('Update error:', error)
         // If update failed (no rows), try insert
         if (error.code === 'PGRST116') {
           const { data: insertData, error: insertError } = await supabase
@@ -240,18 +271,22 @@ export function UserProfileProvider({ children }) {
             .insert({
               user_id: user.id,
               ...sanitizedUpdates,
+              created_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             })
             .select()
             .single()
 
-          if (insertError) throw insertError
+          if (insertError) {
+            console.error('Insert error:', insertError)
+            return { data: null, error: insertError }
+          }
 
           setProfile(prev => ({ ...prev, ...insertData }))
           setProfileExists(true)
           return { data: insertData, error: null }
         }
-        throw error
+        return { data: null, error }
       }
 
       setProfile(prev => ({ ...prev, ...data }))
@@ -259,7 +294,7 @@ export function UserProfileProvider({ children }) {
       return { data, error: null }
     } catch (error) {
       console.error('Error updating profile:', error)
-      return { data: null, error }
+      return { data: null, error: { message: error.message || 'Unknown error' } }
     } finally {
       setSaving(false)
       if (fieldName) {

@@ -6,6 +6,27 @@
 
 import { supabase } from './supabase'
 
+// Timeout wrapper for fetch
+const fetchWithTimeout = async (url, options = {}, timeout = 10000) => {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeout)
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    })
+    clearTimeout(timeoutId)
+    return response
+  } catch (error) {
+    clearTimeout(timeoutId)
+    if (error.name === 'AbortError') {
+      throw new Error('Request timed out')
+    }
+    throw error
+  }
+}
+
 // GitHub OAuth Config
 const GITHUB_CLIENT_ID = import.meta.env.VITE_GITHUB_CLIENT_ID || ''
 const GITHUB_REDIRECT_URI = `${window.location.origin}/auth/github/callback`
@@ -52,12 +73,12 @@ export const connectGitHubViaSupabase = async () => {
  */
 export const fetchGitHubUser = async (accessToken) => {
   try {
-    const response = await fetch('https://api.github.com/user', {
+    const response = await fetchWithTimeout('https://api.github.com/user', {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: 'application/vnd.github.v3+json',
       },
-    })
+    }, 15000)
 
     if (!response.ok) throw new Error('Failed to fetch user')
 
@@ -81,9 +102,10 @@ export const fetchGitHubRepos = async (username, accessToken = null) => {
       headers.Authorization = `Bearer ${accessToken}`
     }
 
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `https://api.github.com/users/${username}/repos?per_page=100&sort=updated`,
-      { headers }
+      { headers },
+      15000
     )
 
     if (!response.ok) throw new Error('Failed to fetch repos')
@@ -108,9 +130,10 @@ export const fetchRepoLanguages = async (owner, repo, accessToken = null) => {
       headers.Authorization = `Bearer ${accessToken}`
     }
 
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `https://api.github.com/repos/${owner}/${repo}/languages`,
-      { headers }
+      { headers },
+      10000
     )
 
     if (!response.ok) return {}
@@ -128,13 +151,14 @@ export const fetchContributionStats = async (username) => {
   try {
     // GitHub GraphQL API for contribution data
     // For now, we'll estimate from public events
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `https://api.github.com/users/${username}/events/public?per_page=100`,
       {
         headers: {
           Accept: 'application/vnd.github.v3+json',
         },
-      }
+      },
+      15000
     )
 
     if (!response.ok) return { commits: 0, prs: 0, issues: 0 }
@@ -263,12 +287,12 @@ export const analyzeGitHubSkills = async (username, accessToken = null) => {
 export const getFullGitHubProfile = async (username, accessToken = null) => {
   try {
     // Fetch user data
-    const userResponse = await fetch(`https://api.github.com/users/${username}`, {
+    const userResponse = await fetchWithTimeout(`https://api.github.com/users/${username}`, {
       headers: {
         Accept: 'application/vnd.github.v3+json',
         ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
       },
-    })
+    }, 15000)
 
     if (!userResponse.ok) throw new Error('User not found')
 
