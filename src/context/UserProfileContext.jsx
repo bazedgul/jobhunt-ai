@@ -92,22 +92,25 @@ export function UserProfileProvider({ children }) {
 
     try {
       // Check if profile exists
-      const { data: existing } = await supabase
+      const { data: existing, error: selectError } = await supabase
         .from('user_profiles')
         .select('id')
         .eq('user_id', user.id)
-        .single()
+        .maybeSingle() // Use maybeSingle to avoid error when no row found
 
       if (existing) {
         setProfileExists(true)
         return true
       }
 
-      // Create new profile
+      // Create new profile with minimal required fields
       const newProfile = {
         user_id: user.id,
         full_name: user.user_metadata?.full_name || user.user_metadata?.name || '',
         photo_url: user.user_metadata?.avatar_url || '',
+        onboarding_complete: false,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       }
 
       const { data: created, error } = await supabase
@@ -116,12 +119,22 @@ export function UserProfileProvider({ children }) {
         .select()
         .single()
 
-      if (created && !error) {
+      if (error) {
+        // If duplicate key error, profile already exists (race condition)
+        if (error.code === '23505') {
+          setProfileExists(true)
+          return true
+        }
+        console.error('Error creating profile:', error)
+        return false
+      }
+
+      if (created) {
+        setProfile(prev => ({ ...prev, ...created }))
         setProfileExists(true)
         return true
       }
 
-      console.error('Error creating profile:', error)
       return false
     } catch (error) {
       console.error('Error ensuring profile:', error)
@@ -181,7 +194,7 @@ export function UserProfileProvider({ children }) {
     }
   }
 
-  // Update profile (with upsert to handle missing rows)
+  // Update profile (with fallback to insert)
   const updateProfile = useCallback(async (updates, fieldName = null) => {
     if (!user) return { error: 'Not authenticated' }
 
@@ -193,23 +206,53 @@ export function UserProfileProvider({ children }) {
     try {
       // Ensure profile exists first
       if (!profileExists) {
-        await ensureProfileExists()
+        const created = await ensureProfileExists()
+        if (!created) {
+          throw new Error('Failed to create profile')
+        }
       }
 
-      // Use upsert to handle both insert and update
+      // Sanitize data - convert empty strings to null for integer fields
+      const sanitizedUpdates = { ...updates }
+      const integerFields = ['salary_min', 'salary_max', 'skill_score', 'market_fit_score', 'profile_strength', 'resume_score', 'onboarding_step']
+      integerFields.forEach(field => {
+        if (field in sanitizedUpdates && (sanitizedUpdates[field] === '' || sanitizedUpdates[field] === undefined)) {
+          sanitizedUpdates[field] = null
+        }
+      })
+
+      // Try UPDATE first (safer than upsert)
       const { data, error } = await supabase
         .from('user_profiles')
-        .upsert({
-          user_id: user.id,
-          ...updates,
+        .update({
+          ...sanitizedUpdates,
           updated_at: new Date().toISOString(),
-        }, {
-          onConflict: 'user_id'
         })
+        .eq('user_id', user.id)
         .select()
         .single()
 
-      if (error) throw error
+      if (error) {
+        // If update failed (no rows), try insert
+        if (error.code === 'PGRST116') {
+          const { data: insertData, error: insertError } = await supabase
+            .from('user_profiles')
+            .insert({
+              user_id: user.id,
+              ...sanitizedUpdates,
+              updated_at: new Date().toISOString(),
+            })
+            .select()
+            .single()
+
+          if (insertError) throw insertError
+
+          setProfile(prev => ({ ...prev, ...insertData }))
+          setProfileExists(true)
+          return { data: insertData, error: null }
+        }
+        throw error
+      }
 
       setProfile(prev => ({ ...prev, ...data }))
       setProfileExists(true)

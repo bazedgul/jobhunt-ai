@@ -404,8 +404,8 @@ function SuperAdminPanel() {
           </div>
 
           {/* Users Table */}
-          <div className={`rounded-xl border overflow-hidden ${isDark ? 'bg-white/[0.02] border-white/10' : 'bg-white border-black/10'}`}>
-            <table className="w-full">
+          <div className={`rounded-xl border overflow-x-auto ${isDark ? 'bg-white/[0.02] border-white/10' : 'bg-white border-black/10'}`}>
+            <table className="w-full min-w-[600px]">
               <thead>
                 <tr className={isDark ? 'bg-white/5' : 'bg-gray-50'}>
                   <th className={`px-4 py-3 text-left text-xs font-medium uppercase tracking-wider ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>

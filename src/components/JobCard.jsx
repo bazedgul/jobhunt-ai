@@ -318,8 +318,8 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
           </span>
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+        {/* Actions - Scrollable on mobile */}
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity overflow-x-auto scrollbar-hide max-w-[60%] sm:max-w-none">
           {/* AI Analysis Button */}
           <motion.button
             whileHover={{ scale: 1.1 }}

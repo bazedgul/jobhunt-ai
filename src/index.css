@@ -97,6 +97,15 @@ body {
     box-shadow: 0 0 20px rgba(0, 245, 255, 0.3);
   }
 
+  /* Hide scrollbar but keep scroll functionality */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
   /* Theme-aware background utilities */
   .bg-theme-primary {
     background-color: var(--bg-primary);

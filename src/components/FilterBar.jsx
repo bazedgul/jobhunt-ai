@@ -64,16 +64,16 @@ const FilterBar = ({ filters, setFilters, onAddJob, jobs = [], onQuickFilter }) 
 
   return (
     <div className="space-y-3 mb-4">
-      {/* Quick Filters Row */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
-        <span className={`text-xs font-medium shrink-0 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+      {/* Quick Filters Row - Scrollable on mobile */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-hide" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <span className={`text-xs font-medium flex-shrink-0 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
           Quick:
         </span>
         {QUICK_FILTERS.map((qf) => (
           <motion.button
             key={qf.id}
             onClick={() => handleQuickFilter(qf)}
-            className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all ${
+            className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all whitespace-nowrap ${
               activeQuickFilter === qf.id
                 ? isDark
                   ? 'bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/30'
@@ -93,7 +93,7 @@ const FilterBar = ({ filters, setFilters, onAddJob, jobs = [], onQuickFilter }) 
         {hasActiveFilters && (
           <motion.button
             onClick={clearAllFilters}
-            className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1 ${
+            className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1 whitespace-nowrap ${
               isDark
                 ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20'
                 : 'bg-red-50 text-red-600 hover:bg-red-100'
