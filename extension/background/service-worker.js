@@ -137,6 +137,70 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch(e => sendResponse({ success: false, error: e.message }))
     return true
   }
+
+  // Inject quick save script (from floating button)
+  if (message.action === 'injectQuickSave') {
+    (async () => {
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+        if (tab) {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ['content/quick-save.js']
+          })
+          await chrome.scripting.insertCSS({
+            target: { tabId: tab.id },
+            files: ['content/quick-save.css']
+          })
+        }
+        sendResponse({ success: true })
+      } catch (e) {
+        sendResponse({ success: false, error: e.message })
+      }
+    })()
+    return true
+  }
+
+  // Trigger quick save modal (from floating button)
+  if (message.action === 'triggerQuickSaveModal') {
+    (async () => {
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+        const { authUser } = await chrome.storage.local.get('authUser')
+
+        if (tab && authUser) {
+          // Inject scripts first if needed
+          try {
+            await chrome.scripting.executeScript({
+              target: { tabId: tab.id },
+              files: ['content/quick-save.js']
+            })
+            await chrome.scripting.insertCSS({
+              target: { tabId: tab.id },
+              files: ['content/quick-save.css']
+            })
+          } catch (e) {
+            // Already injected, ignore
+          }
+
+          // Send message to show modal
+          setTimeout(() => {
+            chrome.tabs.sendMessage(tab.id, {
+              action: 'showQuickSaveModal',
+              pageTitle: message.pageTitle || tab.title,
+              pageUrl: message.pageUrl || tab.url,
+              userId: authUser.id,
+              userEmail: authUser.email
+            })
+          }, 100)
+        }
+        sendResponse({ success: true })
+      } catch (e) {
+        sendResponse({ success: false, error: e.message })
+      }
+    })()
+    return true
+  }
 })
 
 // Handle quick save job
