@@ -249,10 +249,17 @@ export const AuthProvider = ({ children }) => {
     }
 
     try {
+      // Use current origin for redirect (localhost or production)
+      const redirectUrl = `${window.location.origin}/`
+      console.log('OAuth redirectTo:', redirectUrl) // Debug log
+
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: redirectUrl,
+          queryParams: {
+            prompt: 'select_account'
+          }
         }
       })
 

@@ -7,6 +7,9 @@ import { NotificationProvider } from './context/NotificationContext'
 import { useTheme } from './context/ThemeContext'
 import { LearningProvider } from './context/LearningContext'
 import { AIConfigProvider } from './context/AIConfigContext'
+import { OrganizationProvider, useOrganization } from './context/OrganizationContext'
+import { GmailProvider } from './context/GmailContext'
+import { FreelancingProvider } from './context/FreelancingContext'
 
 // Hooks
 import { useJobs, useModals, useComparison } from './hooks'
@@ -36,6 +39,17 @@ import {
   InterviewPrepPage,
   LearningHubPage,
   AIJobFinderPage,
+  OrganizationsPage,
+  OrganizationDashboard,
+  OrganizationSettings,
+  AcceptInvitePage,
+  ContactsPage,
+  GmailCallbackPage,
+  ApplicationTrackerPage,
+  FreelancingClientsPage,
+  FreelancingPipelinePage,
+  FreelancingTemplatesPage,
+  FreelancingAnalyticsPage,
 } from './pages'
 
 // Auth Components
@@ -58,15 +72,51 @@ function AppContent() {
   const { isDark, toggleTheme } = useTheme()
   const { user, isSuperAdmin, signOut } = useAuth()
   const { planChanged, acknowledgePlanChange, subscription } = useSubscription()
+  const { organizations } = useOrganization()
 
   // Custom Hooks
   const jobsHook = useJobs()
   const modals = useModals()
   const comparison = useComparison()
 
-  // Local State
-  const [activeTab, setActiveTab] = useState('dashboard')
+  // Local State - restore active tab from localStorage
+  const [activeTab, setActiveTab] = useState(() => {
+    const savedTab = localStorage.getItem('jobhunt_activeTab')
+    const savedMode = localStorage.getItem('jobhunt_mode')
+
+    // If in organization mode, restore org dashboard
+    if (savedMode) {
+      try {
+        const { mode } = JSON.parse(savedMode)
+        if (mode === 'organization') {
+          return savedTab || 'orgDashboard'
+        }
+      } catch (e) {}
+    }
+
+    return savedTab || 'dashboard'
+  })
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const [inviteToken, setInviteToken] = useState(null)
+
+  // Save active tab to localStorage
+  useEffect(() => {
+    localStorage.setItem('jobhunt_activeTab', activeTab)
+  }, [activeTab])
+
+  // Check for invite token in URL on mount
+  useEffect(() => {
+    const checkInviteUrl = () => {
+      const path = window.location.pathname
+      const inviteMatch = path.match(/\/invite\/([^/]+)/)
+      if (inviteMatch) {
+        setInviteToken(inviteMatch[1])
+        // Clean up URL
+        window.history.replaceState({}, '', '/')
+      }
+    }
+    checkInviteUrl()
+  }, [])
 
   // Destructure from hooks
   const {
@@ -146,6 +196,15 @@ function AppContent() {
       interviewPrep: 'Interview Prep',
       learningPaths: 'Learning Paths',
       aiJobFinder: 'AI Job Finder',
+      organizations: 'Organizations',
+      orgDashboard: 'Organization',
+      orgSettings: 'Organization Settings',
+      contacts: 'Contacts',
+      applicationTracker: 'Application Tracker',
+      freelancingClients: 'Freelancing Clients',
+      freelancingPipeline: 'Client Pipeline',
+      freelancingTemplates: 'Email Templates',
+      freelancingAnalytics: 'Freelancing Analytics',
     }
     return titles[activeTab] || 'Dashboard'
   }
@@ -187,6 +246,8 @@ function AppContent() {
     onCoverLetter: modals.openCoverLetter,
     onResumeMatcher: modals.openResumeMatcher,
     onCompanyResearch: modals.openCompanyResearch,
+    onShareJob: modals.openShareJob,
+    hasOrganizations: organizations.length > 0,
     onToggleComparison: toggleComparison,
     onOpenComparison: handleOpenComparison,
     onClearComparison: clearComparison,
@@ -351,6 +412,50 @@ function AppContent() {
             {activeTab === 'learningPaths' && <LearningHubPage />}
 
             {activeTab === 'aiJobFinder' && <AIJobFinderPage />}
+
+            {activeTab === 'organizations' && <OrganizationsPage setActiveTab={setActiveTab} />}
+
+            {activeTab === 'orgDashboard' && <OrganizationDashboard setActiveTab={setActiveTab} />}
+
+            {activeTab === 'orgSettings' && <OrganizationSettings setActiveTab={setActiveTab} />}
+
+            {activeTab === 'contacts' && <ContactsPage />}
+
+            {activeTab === 'applicationTracker' && <ApplicationTrackerPage />}
+
+            {/* Freelancing Pages (Admin Only) */}
+            {activeTab === 'freelancingClients' && (
+              <ProtectedRoute requireAdmin>
+                <FreelancingClientsPage />
+              </ProtectedRoute>
+            )}
+
+            {activeTab === 'freelancingPipeline' && (
+              <ProtectedRoute requireAdmin>
+                <FreelancingPipelinePage />
+              </ProtectedRoute>
+            )}
+
+            {activeTab === 'freelancingTemplates' && (
+              <ProtectedRoute requireAdmin>
+                <FreelancingTemplatesPage />
+              </ProtectedRoute>
+            )}
+
+            {activeTab === 'freelancingAnalytics' && (
+              <ProtectedRoute requireAdmin>
+                <FreelancingAnalyticsPage />
+              </ProtectedRoute>
+            )}
+
+            {/* Invite Accept Page - shown when there's an invite token */}
+            {inviteToken && (
+              <AcceptInvitePage
+                token={inviteToken}
+                setActiveTab={setActiveTab}
+                onClearInviteToken={() => setInviteToken(null)}
+              />
+            )}
           </>
         )}
       </main>
@@ -447,6 +552,17 @@ function AuthWrapper() {
   }, [user, onboardingChecked])
 
   if (loading) {
+    // Special case: Gmail callback page - show loading while auth loads
+    if (window.location.pathname === '/gmail-callback') {
+      return (
+        <div className="min-h-screen bg-dark-900 flex items-center justify-center">
+          <div className="text-center">
+            <div className="w-12 h-12 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-white">Loading authentication...</p>
+          </div>
+        </div>
+      )
+    }
     return (
       <div className={`min-h-screen flex items-center justify-center ${isDark ? 'bg-dark-900' : 'bg-light-100'}`}>
         <div className="text-center">
@@ -455,6 +571,11 @@ function AuthWrapper() {
         </div>
       </div>
     )
+  }
+
+  // Handle Gmail OAuth callback - after auth is loaded
+  if (window.location.pathname === '/gmail-callback') {
+    return <GmailCallbackPage />
   }
 
   if (!user) {
@@ -498,11 +619,17 @@ function App() {
         <UserProfileProvider>
           <AIConfigProvider>
             <LearningProvider>
-              <ToastProvider>
-                <NotificationProvider>
-                  <AuthWrapper />
-                </NotificationProvider>
-              </ToastProvider>
+              <OrganizationProvider>
+                <GmailProvider>
+                  <FreelancingProvider>
+                    <ToastProvider>
+                      <NotificationProvider>
+                        <AuthWrapper />
+                      </NotificationProvider>
+                    </ToastProvider>
+                  </FreelancingProvider>
+                </GmailProvider>
+              </OrganizationProvider>
             </LearningProvider>
           </AIConfigProvider>
         </UserProfileProvider>

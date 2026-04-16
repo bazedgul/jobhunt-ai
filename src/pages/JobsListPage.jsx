@@ -24,6 +24,8 @@ function JobsListPage({
   onCoverLetter,
   onResumeMatcher,
   onCompanyResearch,
+  onShareJob,
+  hasOrganizations,
   onToggleComparison,
   onOpenComparison,
   onClearComparison,
@@ -89,6 +91,8 @@ function JobsListPage({
                 onCoverLetter={onCoverLetter}
                 onResumeMatcher={onResumeMatcher}
                 onCompanyResearch={onCompanyResearch}
+                onShareJob={onShareJob}
+                hasOrganizations={hasOrganizations}
                 onToggleComparison={onToggleComparison}
                 isSelectedForComparison={selectedForComparison.some(j => j.id === job.id)}
               />

@@ -138,10 +138,17 @@ function AuthPage({ onForgotPassword, onBack }) {
     setIsLoading(true)
 
     try {
+      // Use current origin for redirect (localhost or production)
+      const redirectUrl = `${window.location.origin}/`
+      console.log('OAuth redirectTo:', redirectUrl) // Debug log
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: redirectUrl,
+          queryParams: {
+            prompt: 'select_account'
+          }
         }
       })
 

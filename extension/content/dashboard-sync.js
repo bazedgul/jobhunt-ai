@@ -57,16 +57,18 @@
       // Convert to array
       const mergedJobs = Array.from(jobsByUrl.values())
 
-      // Only update if different
-      if (mergedJobs.length !== localJobs.length) {
+      const hasChanges = JSON.stringify(mergedJobs) !== JSON.stringify(localJobs)
+
+      // Update on status changes too, not only when the count changes.
+      if (hasChanges) {
         localStorage.setItem('jobhunt_jobs', JSON.stringify(mergedJobs))
         console.log(`JobHunt AI: Synced ${mergedJobs.length} jobs to localStorage`)
-
-        // Notify dashboard to refresh
-        window.dispatchEvent(new CustomEvent('jobhunt-extension-synced', {
-          detail: { count: mergedJobs.length }
-        }))
       }
+
+      // Notify dashboard to refresh from its source of truth.
+      window.dispatchEvent(new CustomEvent('jobhunt-extension-synced', {
+        detail: { count: mergedJobs.length, changed: hasChanges }
+      }))
 
       // Store auth info
       localStorage.setItem('jobhunt_extension_user', JSON.stringify({
@@ -82,8 +84,25 @@
 
   // Listen for messages from background
   chrome.runtime.onMessage.addListener((message) => {
-    if (message.action === 'jobSaved' || message.action === 'jobApplied') {
+    if (message.action === 'jobSaved') {
       syncJobsToLocalStorage()
+    }
+    if (message.action === 'jobApplied') {
+      console.log('JobHunt AI: Job applied notification received')
+      syncJobsToLocalStorage()
+
+      // Dispatch event to force dashboard to reload from Supabase
+      window.dispatchEvent(new CustomEvent('jobhunt-job-applied', {
+        detail: {
+          job: message.job,
+          supabaseUpdated: message.supabaseUpdated
+        }
+      }))
+
+      // Also trigger jobs-updated event for immediate refresh
+      window.dispatchEvent(new CustomEvent('jobhunt-jobs-updated', {
+        detail: { source: 'extension-apply', job: message.job }
+      }))
     }
   })
 

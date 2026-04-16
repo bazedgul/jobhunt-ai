@@ -13,6 +13,7 @@ export function useModals() {
   const [resumeMatcher, setResumeMatcher] = useState({ isOpen: false, job: null })
   const [salaryNegotiation, setSalaryNegotiation] = useState({ isOpen: false, job: null })
   const [companyResearch, setCompanyResearch] = useState({ isOpen: false, companyName: '', job: null })
+  const [shareJobModal, setShareJobModal] = useState({ isOpen: false, job: null })
 
   // Open handlers
   const openAddModal = useCallback(() => setIsAddModalOpen(true), [])
@@ -55,6 +56,9 @@ export function useModals() {
     setCompanyResearch({ isOpen: false, companyName: '', job: null })
   }, [])
 
+  const openShareJob = useCallback((job) => setShareJobModal({ isOpen: true, job }), [])
+  const closeShareJob = useCallback(() => setShareJobModal({ isOpen: false, job: null }), [])
+
   return {
     // States
     isAddModalOpen,
@@ -69,6 +73,7 @@ export function useModals() {
     resumeMatcher,
     salaryNegotiation,
     companyResearch,
+    shareJobModal,
 
     // Add Modal
     openAddModal,
@@ -117,5 +122,9 @@ export function useModals() {
     // Company Research
     openCompanyResearch,
     closeCompanyResearch,
+
+    // Share Job
+    openShareJob,
+    closeShareJob,
   }
 }

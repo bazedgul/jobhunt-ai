@@ -95,6 +95,15 @@ const Icons = {
       <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/>
     </svg>
   ),
+  share: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <circle cx="18" cy="5" r="3"/>
+      <circle cx="6" cy="12" r="3"/>
+      <circle cx="18" cy="19" r="3"/>
+      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+      <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+    </svg>
+  ),
 }
 
 // Source configuration with icons and colors
@@ -137,7 +146,7 @@ const jobTypeIcons = {
   onsite: Icons.onsite,
 }
 
-const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverLetter, onResumeMatcher, onCompanyResearch, onToggleComparison, isSelectedForComparison }) => {
+const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverLetter, onResumeMatcher, onCompanyResearch, onToggleComparison, isSelectedForComparison, onShareJob, hasOrganizations }) => {
   const { isDark } = useTheme()
   const status = statusConfig[job.status] || statusConfig.saved
 
@@ -383,6 +392,21 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
                 <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
                 <path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>
               </svg>
+            </motion.button>
+          )}
+          {/* Share to Organization Button */}
+          {onShareJob && hasOrganizations && (
+            <motion.button
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={(e) => {
+                e.stopPropagation()
+                onShareJob?.(job)
+              }}
+              className="p-1.5 rounded-lg bg-blue-500/10 text-blue-400 hover:bg-blue-500/20"
+              title="Share to Team"
+            >
+              {Icons.share}
             </motion.button>
           )}
           {job.status === 'saved' && (

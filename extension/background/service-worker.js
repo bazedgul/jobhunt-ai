@@ -189,7 +189,7 @@ async function syncJobsToSupabase(userId, jobs) {
   try {
     // Get existing jobs from Supabase
     const existingResponse = await fetch(
-      `${config.supabaseUrl}/rest/v1/jobs?user_id=eq.${userId}&select=url`,
+      `${config.supabaseUrl}/rest/v1/jobs?user_id=eq.${userId}&select=id,url,status,applied_date`,
       {
         headers: {
           'Authorization': `Bearer ${authUser.access_token}`,
@@ -199,13 +199,36 @@ async function syncJobsToSupabase(userId, jobs) {
     )
 
     const existingJobs = await existingResponse.json()
-    const existingUrls = new Set(existingJobs.map(j => j.url))
+    const existingByUrl = new Map(existingJobs.map(j => [j.url, j]))
+
+    // Update existing jobs whose pipeline status changed locally
+    const existingUpdates = jobs
+      .map(job => ({ local: job, remote: existingByUrl.get(job.url) }))
+      .filter(({ local, remote }) => remote && (local.status !== remote.status || local.applied_date !== remote.applied_date))
+
+    await Promise.all(existingUpdates.map(({ local, remote }) => fetch(
+      `${config.supabaseUrl}/rest/v1/jobs?id=eq.${remote.id}&user_id=eq.${userId}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authUser.access_token}`,
+          'apikey': config.supabaseAnonKey,
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify({
+          status: local.status || remote.status,
+          applied_date: local.status === 'applied' ? (local.applied_date || new Date().toISOString()) : remote.applied_date,
+          updated_at: new Date().toISOString()
+        })
+      }
+    )))
 
     // Filter new jobs
-    const newJobs = jobs.filter(j => !existingUrls.has(j.url))
+    const newJobs = jobs.filter(j => !existingByUrl.has(j.url))
 
     if (newJobs.length === 0) {
-      console.log('No new jobs to sync')
+      console.log(`Synced ${existingUpdates.length} existing job updates`)
       return
     }
 
@@ -231,7 +254,7 @@ async function syncJobsToSupabase(userId, jobs) {
       throw new Error(`Sync failed: ${response.status}`)
     }
 
-    console.log(`Synced ${newJobs.length} jobs to Supabase`)
+    console.log(`Synced ${newJobs.length} new jobs and ${existingUpdates.length} existing updates to Supabase`)
   } catch (e) {
     console.error('Sync error:', e)
     throw e

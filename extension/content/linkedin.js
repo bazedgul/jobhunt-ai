@@ -147,13 +147,47 @@
   // Get Supabase config from extension storage
   async function getSupabaseConfig() {
     try {
-      const result = await chrome.storage.local.get(['supabaseUrl', 'supabaseAnonKey', 'authUser'])
+      const result = await chrome.storage.local.get(['supabaseUrl', 'supabaseAnonKey', 'authUser', 'selectedOrganization'])
       return {
         url: result.supabaseUrl,
         key: result.supabaseAnonKey,
-        token: result.authUser?.access_token
+        token: result.authUser?.access_token,
+        organizationId: result.selectedOrganization || null
       }
     } catch (e) {
+      return null
+    }
+  }
+
+  // Save job to organization_shared_jobs table
+  async function saveToOrganization(jobId, orgId, userId, teamNotes = null) {
+    const config = await getSupabaseConfig()
+    if (!config?.url || !config?.token || !orgId) return null
+
+    try {
+      const response = await fetch(`${config.url}/rest/v1/organization_shared_jobs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${config.token}`,
+          'apikey': config.key,
+          'Prefer': 'return=representation'
+        },
+        body: JSON.stringify({
+          organization_id: orgId,
+          job_id: jobId,
+          shared_by: userId,
+          team_notes: teamNotes
+        })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        return data[0]
+      }
+      return null
+    } catch (e) {
+      console.error('Organization save error:', e)
       return null
     }
   }
@@ -192,7 +226,197 @@
     }
   }
 
-  async function saveJob(jobData, userId = null) {
+  async function updateSupabaseJobStatus(job, userId, status) {
+    const config = await getSupabaseConfig()
+    if (!config?.url || !config?.key) {
+      console.log('JobHunt AI: Cannot update Supabase - missing config')
+      return false
+    }
+    if (!config?.token) {
+      console.log('JobHunt AI: Auth token missing - please re-login in extension')
+      showToast('Please re-login in extension', 'error')
+      return false
+    }
+    if (!job) {
+      console.log('JobHunt AI: No job data to update')
+      return false
+    }
+
+    const updates = {
+      status,
+      applied_date: status === 'applied' ? new Date().toISOString() : job.applied_date || null,
+      updated_at: new Date().toISOString()
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${config.token}`,
+      'apikey': config.key,
+      'Prefer': 'return=representation'
+    }
+
+    console.log('JobHunt AI: Attempting to update job status in Supabase...', { jobId: job.id, title: job.title })
+
+    // Strategy 1: UUID ID match (most reliable)
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(job.id || '')
+    if (isUuid) {
+      try {
+        const response = await fetch(`${config.url}/rest/v1/jobs?id=eq.${job.id}&user_id=eq.${userId}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify(updates)
+        })
+        if (response.status === 401) {
+          console.log('JobHunt AI: Auth token expired - please re-login in extension')
+          showToast('Session expired - please re-login', 'error')
+          return false
+        }
+        if (response.ok) {
+          const data = await response.json()
+          if (data && data.length > 0) {
+            console.log('JobHunt AI: Updated by ID:', data[0].status)
+            return true
+          }
+        }
+      } catch (e) {
+        console.error('Strategy 1 failed:', e)
+      }
+    }
+
+    // Strategy 2: Find job by LinkedIn job ID from URL (STRICT matching only)
+    try {
+      // First, get all user's jobs
+      const searchResponse = await fetch(`${config.url}/rest/v1/jobs?user_id=eq.${userId}&select=id,url,title,company,status`, {
+        headers: {
+          'Authorization': `Bearer ${config.token}`,
+          'apikey': config.key
+        }
+      })
+
+      if (searchResponse.status === 401) {
+        console.log('JobHunt AI: Auth token expired - please re-login in extension')
+        showToast('Session expired - please re-login', 'error')
+        return false
+      }
+
+      if (searchResponse.ok) {
+        const jobs = await searchResponse.json()
+        console.log('JobHunt AI: Found', jobs.length, 'jobs for user')
+
+        // Extract LinkedIn job ID from current job URL
+        const currentJobLinkedInId = extractJobId(job.url)
+        const jobUrl = job.url?.split('?')[0] || ''
+
+        console.log('JobHunt AI: Looking for job with LinkedIn ID:', currentJobLinkedInId)
+        console.log('JobHunt AI: Current job details:', {
+          title: job.title,
+          company: job.company,
+          url: job.url
+        })
+
+        // STRICT matching - only by LinkedIn job ID or exact URL
+        let matchingJob = null
+        let matchMethod = ''
+
+        // Priority 1: Match by LinkedIn job ID in URL (most reliable)
+        if (currentJobLinkedInId) {
+          matchingJob = jobs.find(j => {
+            const savedJobLinkedInId = extractJobId(j.url)
+            return savedJobLinkedInId && savedJobLinkedInId === currentJobLinkedInId
+          })
+          if (matchingJob) matchMethod = 'LinkedIn Job ID'
+        }
+
+        // Priority 2: Match by exact URL (without params) - but only if URL has a meaningful path
+        // Skip if URL is just domain (e.g., https://linkedin.com/) as that would match any job
+        const hasPath = jobUrl && jobUrl.includes('/jobs/')
+        if (!matchingJob && jobUrl && hasPath) {
+          matchingJob = jobs.find(j => {
+            const savedUrl = j.url?.split('?')[0] || ''
+            return savedUrl && savedUrl === jobUrl
+          })
+          if (matchingJob) matchMethod = 'Exact URL'
+        }
+
+        // Priority 3: Match by EXACT title AND company (strict - both must match exactly)
+        if (!matchingJob && job.title && job.company) {
+          const candidates = jobs.filter(j => {
+            const titleMatch = j.title?.toLowerCase().trim() === job.title?.toLowerCase().trim()
+            const companyMatch = j.company?.toLowerCase().trim() === job.company?.toLowerCase().trim()
+            return titleMatch && companyMatch
+          })
+
+          // Only use title+company match if there's exactly ONE candidate
+          if (candidates.length === 1) {
+            matchingJob = candidates[0]
+            matchMethod = 'Title + Company (unique match)'
+          } else if (candidates.length > 1) {
+            console.log('JobHunt AI: Multiple jobs match title+company, skipping ambiguous match:', candidates.length)
+          }
+        }
+
+        if (matchingJob) {
+          console.log('JobHunt AI: ✓ Found matching job via', matchMethod)
+          console.log('JobHunt AI: Matched job:', {
+            id: matchingJob.id,
+            title: matchingJob.title,
+            company: matchingJob.company,
+            currentStatus: matchingJob.status,
+            url: matchingJob.url
+          })
+
+          // ONLY send status and applied_date - minimal fields
+          const safeUpdates = { status: 'applied' }
+          if (status === 'applied') {
+            safeUpdates.applied_date = new Date().toISOString()
+          }
+
+          console.log('JobHunt AI: Sending update:', safeUpdates)
+
+          // Now update by the found ID
+          const updateResponse = await fetch(`${config.url}/rest/v1/jobs?id=eq.${matchingJob.id}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify(safeUpdates)
+          })
+
+          console.log('JobHunt AI: Update response status:', updateResponse.status)
+
+          if (updateResponse.ok) {
+            const data = await updateResponse.json()
+            if (data && data.length > 0) {
+              console.log('JobHunt AI: ✓ Successfully updated job:', data[0].title, 'to status:', data[0].status)
+              return true
+            } else {
+              console.log('JobHunt AI: Update returned empty array - no rows matched')
+            }
+          } else {
+            const errorText = await updateResponse.text()
+            console.error('JobHunt AI: Update failed with error:', errorText)
+          }
+        } else {
+          console.log('JobHunt AI: ✗ No matching job found!')
+          console.log('JobHunt AI: Searched for LinkedIn ID:', currentJobLinkedInId)
+          console.log('JobHunt AI: Searched for URL:', jobUrl)
+          console.log('JobHunt AI: Searched for title:', job.title)
+          console.log('JobHunt AI: Searched for company:', job.company)
+
+          // Log all jobs for debugging
+          console.log('JobHunt AI: Available jobs in Supabase:')
+          jobs.slice(0, 10).forEach((j, i) => {
+            console.log(`  ${i+1}. "${j.title}" at "${j.company}" (LinkedIn ID: ${extractJobId(j.url) || 'none'})`)
+          })
+        }
+      }
+    } catch (e) {
+      console.error('Strategy 2 failed:', e)
+    }
+
+    console.log('JobHunt AI: Could not update job in Supabase')
+    return false
+  }
+
+  async function saveJob(jobData, userId = null, organizationId = null) {
     // Check extension context first
     if (!isExtensionValid()) {
       showToast('Please refresh page and try again', 'error')
@@ -211,6 +435,12 @@
         userId = authUser.id
       } else {
         authUser = await getAuthUser()
+      }
+
+      // Get organization from storage if not provided
+      if (!organizationId) {
+        const config = await getSupabaseConfig()
+        organizationId = config?.organizationId || null
       }
 
       // User-specific storage key
@@ -241,23 +471,39 @@
         id: Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9)
       }
 
-      // 2. Cache in local storage
+      // 2. If organization selected and job saved to Supabase, also share to organization
+      let orgSaved = false
+      if (organizationId && supabaseJob?.id) {
+        const orgResult = await saveToOrganization(supabaseJob.id, organizationId, userId)
+        orgSaved = !!orgResult
+      }
+
+      // 3. Cache in local storage
       savedJobs.unshift(finalJob)
       await chrome.storage.local.set({ [storageKey]: savedJobs })
 
-      // 3. Notify background script and dashboard
+      // 4. Notify background script and dashboard
       try {
         chrome.runtime.sendMessage({
           action: 'jobSaved',
           job: finalJob,
           userId,
-          savedToSupabase: !!supabaseJob
+          savedToSupabase: !!supabaseJob,
+          sharedToOrg: orgSaved,
+          organizationId: orgSaved ? organizationId : null
         })
       } catch (e) {
         // Ignore messaging errors
       }
 
-      showToast(supabaseJob ? 'Job saved & synced!' : 'Job saved locally!', 'success')
+      // Show appropriate toast
+      if (orgSaved) {
+        showToast('Job saved & shared to team!', 'success')
+      } else if (supabaseJob) {
+        showToast('Job saved & synced!', 'success')
+      } else {
+        showToast('Job saved locally!', 'success')
+      }
       return true
     } catch (error) {
       console.error('JobHunt AI: Error saving job', error)
@@ -455,14 +701,42 @@
       floatingBtn.classList.add('saved')
       if (status === 'applied') {
         floatingBtn.classList.add('applied')
+        floatingBtn.innerHTML = `
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+        `
+        floatingBtn.title = 'Already Applied'
+      } else {
+        // Job is saved but NOT applied - show "Mark Applied" option
+        floatingBtn.innerHTML = `
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="12" y1="18" x2="12" y2="12"/>
+            <line x1="9" y1="15" x2="15" y2="15"/>
+          </svg>
+        `
+        floatingBtn.title = 'Click to Mark as Applied'
+        floatingBtn.style.background = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+
+        // Click to mark as applied
+        floatingBtn.addEventListener('click', async () => {
+          const success = await markJobAsApplied(window.location.href)
+          if (success) {
+            floatingBtn.classList.add('applied')
+            floatingBtn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+            floatingBtn.innerHTML = `
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                <polyline points="22 4 12 14.01 9 11.01"/>
+              </svg>
+            `
+            floatingBtn.title = 'Applied!'
+          }
+        })
       }
-      floatingBtn.innerHTML = `
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-          <polyline points="22 4 12 14.01 9 11.01"/>
-        </svg>
-      `
-      floatingBtn.title = status === 'applied' ? 'Already Applied' : 'Already Saved'
     } else {
       floatingBtn.innerHTML = `
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -534,25 +808,49 @@
       const result = await chrome.storage.local.get(storageKey)
       const savedJobs = result[storageKey] || []
 
-      // Find job by URL
-      const jobIndex = savedJobs.findIndex(j => j.url === jobUrl || jobUrl.includes(j.url) || j.url.includes(jobUrl.split('?')[0]))
+      // Extract job ID from URL for better matching
+      const currentJobId = extractJobId(jobUrl)
+      const urlWithoutParams = jobUrl.split('?')[0]
+
+      // Find job by multiple methods
+      const jobIndex = savedJobs.findIndex(j => {
+        // Method 1: Exact URL match
+        if (j.url === jobUrl) return true
+        // Method 2: Job ID match (most reliable)
+        if (currentJobId && extractJobId(j.url) === currentJobId) return true
+        // Method 3: URL without params match
+        if (j.url.split('?')[0] === urlWithoutParams) return true
+        // Method 4: URL contains check
+        if (jobUrl.includes(j.url.split('?')[0]) || j.url.includes(urlWithoutParams)) return true
+        return false
+      })
 
       if (jobIndex !== -1) {
         // Job exists, update status
         savedJobs[jobIndex].status = 'applied'
         savedJobs[jobIndex].applied_date = new Date().toISOString()
+
+        // Update Supabase first
+        const supabaseUpdated = await updateSupabaseJobStatus(savedJobs[jobIndex], authUser.id, 'applied')
+
+        // Update local storage
         await chrome.storage.local.set({ [storageKey]: savedJobs })
 
-        // Notify background
+        // Notify background to refresh dashboard
         try {
           chrome.runtime.sendMessage({
             action: 'jobApplied',
             job: savedJobs[jobIndex],
-            userId: authUser.id
+            userId: authUser.id,
+            supabaseUpdated
           })
         } catch (e) {}
 
-        showToast('Marked as Applied! ✓', 'success')
+        if (supabaseUpdated) {
+          showToast('Applied! Dashboard updated ✓', 'success')
+        } else {
+          showToast('Applied! (Sync pending)', 'success')
+        }
         return true
       } else {
         // Job not saved yet, save it as applied
@@ -560,18 +858,23 @@
         if (jobData && jobData.title) {
           const newJob = {
             ...jobData,
-            id: Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9),
             user_id: authUser.id,
             status: 'applied',
             applied_date: new Date().toISOString(),
             created_at: new Date().toISOString()
           }
 
-          savedJobs.unshift(newJob)
+          const supabaseJob = await saveToSupabase(newJob, authUser.id)
+          const finalJob = supabaseJob || {
+            ...newJob,
+            id: Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9)
+          }
+
+          savedJobs.unshift(finalJob)
           await chrome.storage.local.set({ [storageKey]: savedJobs })
 
           try {
-            chrome.runtime.sendMessage({ action: 'jobApplied', job: newJob, userId: authUser.id })
+            chrome.runtime.sendMessage({ action: 'jobApplied', job: finalJob, userId: authUser.id })
           } catch (e) {}
 
           showToast('Job saved & marked Applied! ✓', 'success')
@@ -585,62 +888,39 @@
     }
   }
 
-  // Detect Apply button clicks
+  // Detect successful application submissions (NOT button clicks)
   function setupApplyDetection() {
-    // LinkedIn Apply button selectors
-    const applyButtonSelectors = [
-      '.jobs-apply-button',
-      '.jobs-apply-button--top-card',
-      '[data-job-apply-button]',
-      'button[aria-label*="Apply"]',
-      'button[aria-label*="Easy Apply"]',
-      '.jobs-s-apply button',
-      '.job-details-jobs-unified-top-card__container button'
-    ]
+    // Flag to prevent multiple triggers
+    let hasTriggeredApply = false
+    let lastApplyUrl = ''
 
-    // Click handler for apply buttons
-    function handleApplyClick(e) {
-      const button = e.target.closest('button')
-      if (!button) return
-
-      const buttonText = button.textContent?.toLowerCase() || ''
-      const ariaLabel = button.getAttribute('aria-label')?.toLowerCase() || ''
-
-      // Check if it's an apply button
-      const isApplyButton =
-        buttonText.includes('apply') ||
-        buttonText.includes('easy apply') ||
-        ariaLabel.includes('apply')
-
-      if (isApplyButton) {
-        console.log('JobHunt AI: Apply button clicked!')
-
-        // Wait a moment for the modal to potentially open
-        setTimeout(() => {
-          markJobAsApplied(window.location.href)
-        }, 1000)
-      }
-    }
-
-    // Add click listener to document
-    document.addEventListener('click', handleApplyClick, true)
-
-    // Also observe for modal submissions (Easy Apply flow)
+    // ONLY detect SUCCESS messages - NOT button clicks
+    // This ensures we only mark as "applied" when application is ACTUALLY submitted
     const modalObserver = new MutationObserver((mutations) => {
+      // Skip if already triggered for this URL
+      if (hasTriggeredApply && lastApplyUrl === window.location.href) return
+
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
-          if (node.nodeType === Node.ELEMENT_NODE) {
-            // Check for success messages in Easy Apply modal
-            const successIndicators = node.querySelectorAll?.('[class*="success"], [class*="submitted"], [aria-label*="submitted"]') || []
-            const text = node.textContent?.toLowerCase() || ''
+          if (node.nodeType !== Node.ELEMENT_NODE) continue
 
-            if (text.includes('application submitted') ||
-                text.includes('application sent') ||
-                text.includes('you applied') ||
-                successIndicators.length > 0) {
-              console.log('JobHunt AI: Application submitted detected!')
-              markJobAsApplied(window.location.href)
-            }
+          // Check for success indicators
+          const successIndicators = node.querySelectorAll?.('[class*="success"], [class*="submitted"], [aria-label*="submitted"]') || []
+          const text = node.textContent?.toLowerCase() || ''
+
+          // Only trigger on SUCCESS messages (not on button clicks)
+          if ((text.includes('application submitted') && text.length < 300) ||
+              (text.includes('application sent') && text.length < 300) ||
+              (text.includes('your application was sent') && text.length < 300) ||
+              (text.includes('you applied to') && text.length < 200) ||
+              (successIndicators.length > 0 && text.includes('appli'))) {
+            console.log('JobHunt AI: ✓ LinkedIn application SUCCESS detected!')
+            hasTriggeredApply = true
+            lastApplyUrl = window.location.href
+            markJobAsApplied(window.location.href)
+            // Reset after 30 seconds (for next application)
+            setTimeout(() => { hasTriggeredApply = false }, 30000)
+            return
           }
         }
       }
@@ -651,7 +931,7 @@
       subtree: true
     })
 
-    console.log('JobHunt AI: Auto-apply detection enabled')
+    console.log('JobHunt AI: Auto-apply detection enabled (success messages only)')
   }
 
   // Debounce to prevent multiple calls
@@ -695,10 +975,14 @@
     if (message.action === 'triggerSave') {
       const jobData = extractJobData()
       if (jobData && jobData.title) {
-        saveJob(jobData, message.userId)
+        saveJob(jobData, message.userId, message.organizationId)
       } else {
         showToast('Could not extract job details', 'error')
       }
+    }
+    if (message.action === 'orgChanged') {
+      // Organization selection changed, will be picked up on next save
+      console.log('JobHunt AI: Organization changed to', message.organizationId || 'Personal')
     }
   })
 

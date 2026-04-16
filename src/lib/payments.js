@@ -19,10 +19,16 @@ const LEMONSQUEEZY_CONFIG = {
 
   // Replace these with your actual LemonSqueezy checkout URLs
   checkoutUrls: {
+    // Individual plans
     pro_monthly: import.meta.env.VITE_CHECKOUT_PRO_MONTHLY || 'https://jobhuntai.lemonsqueezy.com/checkout/buy/pro-monthly',
     pro_yearly: import.meta.env.VITE_CHECKOUT_PRO_YEARLY || 'https://jobhuntai.lemonsqueezy.com/checkout/buy/pro-yearly',
     master_monthly: import.meta.env.VITE_CHECKOUT_MASTER_MONTHLY || 'https://jobhuntai.lemonsqueezy.com/checkout/buy/master-monthly',
     master_yearly: import.meta.env.VITE_CHECKOUT_MASTER_YEARLY || 'https://jobhuntai.lemonsqueezy.com/checkout/buy/master-yearly',
+    // Organization team plans
+    org_pro_monthly: import.meta.env.VITE_CHECKOUT_ORG_PRO_MONTHLY || 'https://jobhuntai.lemonsqueezy.com/checkout/buy/org-pro-monthly',
+    org_pro_yearly: import.meta.env.VITE_CHECKOUT_ORG_PRO_YEARLY || 'https://jobhuntai.lemonsqueezy.com/checkout/buy/org-pro-yearly',
+    org_master_monthly: import.meta.env.VITE_CHECKOUT_ORG_MASTER_MONTHLY || 'https://jobhuntai.lemonsqueezy.com/checkout/buy/org-master-monthly',
+    org_master_yearly: import.meta.env.VITE_CHECKOUT_ORG_MASTER_YEARLY || 'https://jobhuntai.lemonsqueezy.com/checkout/buy/org-master-yearly',
   },
 
   // Product IDs (get from LemonSqueezy dashboard)
@@ -31,6 +37,10 @@ const LEMONSQUEEZY_CONFIG = {
     pro_yearly: import.meta.env.VITE_PRODUCT_PRO_YEARLY || '',
     master_monthly: import.meta.env.VITE_PRODUCT_MASTER_MONTHLY || '',
     master_yearly: import.meta.env.VITE_PRODUCT_MASTER_YEARLY || '',
+    org_pro_monthly: import.meta.env.VITE_PRODUCT_ORG_PRO_MONTHLY || '',
+    org_pro_yearly: import.meta.env.VITE_PRODUCT_ORG_PRO_YEARLY || '',
+    org_master_monthly: import.meta.env.VITE_PRODUCT_ORG_MASTER_MONTHLY || '',
+    org_master_yearly: import.meta.env.VITE_PRODUCT_ORG_MASTER_YEARLY || '',
   },
 
   // Variant IDs (get from LemonSqueezy dashboard)
@@ -39,6 +49,10 @@ const LEMONSQUEEZY_CONFIG = {
     pro_yearly: import.meta.env.VITE_VARIANT_PRO_YEARLY || '',
     master_monthly: import.meta.env.VITE_VARIANT_MASTER_MONTHLY || '',
     master_yearly: import.meta.env.VITE_VARIANT_MASTER_YEARLY || '',
+    org_pro_monthly: import.meta.env.VITE_VARIANT_ORG_PRO_MONTHLY || '',
+    org_pro_yearly: import.meta.env.VITE_VARIANT_ORG_PRO_YEARLY || '',
+    org_master_monthly: import.meta.env.VITE_VARIANT_ORG_MASTER_MONTHLY || '',
+    org_master_yearly: import.meta.env.VITE_VARIANT_ORG_MASTER_YEARLY || '',
   }
 }
 
@@ -118,7 +132,7 @@ export const getCustomerPortalUrl = () => {
 }
 
 /**
- * Plans configuration for UI
+ * Individual Plans configuration for UI
  */
 export const PLANS = {
   free: {
@@ -219,6 +233,252 @@ export const PLANS = {
 }
 
 /**
+ * Organization Team Plans - Per Seat Pricing
+ */
+export const ORG_PLANS = {
+  free: {
+    id: 'org_free',
+    name: 'Free Team',
+    pricePerSeat: 0,
+    period: null,
+    minMembers: 1,
+    maxMembers: 3,
+    jobsPerMember: 20,
+    features: [
+      'Up to 3 team members',
+      '20 shared jobs per member/month',
+      'Basic team workspace',
+      'Shared job board',
+    ],
+    limits: {
+      aiAnalysis: false,
+      coverLetters: false,
+      resumeMatcher: false,
+      teamAnalytics: false,
+      activityHistory: 7, // days
+      realtime: false,
+    }
+  },
+  pro: {
+    id: 'org_pro',
+    name: 'Pro Team',
+    pricePerSeat: 7,
+    period: 'month',
+    minMembers: 3,
+    maxMembers: 10,
+    jobsPerMember: 100,
+    features: [
+      '3-10 team members',
+      '100 shared jobs per member/month',
+      'Full Pro features for all members',
+      'Team analytics dashboard',
+      'Job assignment',
+      'Real-time collaboration',
+      '30-day activity history',
+    ],
+    limits: {
+      aiAnalysis: true,
+      coverLetters: true,
+      resumeMatcher: true,
+      teamAnalytics: true,
+      activityHistory: 30,
+      realtime: true,
+    },
+    aiModel: 'groq',
+  },
+  pro_yearly: {
+    id: 'org_pro_yearly',
+    name: 'Pro Team (Yearly)',
+    pricePerSeat: 5.6, // $67/year per seat = $5.6/mo
+    period: 'year',
+    yearlyPrice: 67, // per seat per year
+    minMembers: 3,
+    maxMembers: 10,
+    jobsPerMember: 100,
+    features: [
+      'Everything in Pro Team Monthly',
+      '20% savings (billed yearly)',
+    ],
+    limits: {
+      aiAnalysis: true,
+      coverLetters: true,
+      resumeMatcher: true,
+      teamAnalytics: true,
+      activityHistory: 30,
+      realtime: true,
+    },
+    aiModel: 'groq',
+  },
+  master: {
+    id: 'org_master',
+    name: 'Master Team',
+    pricePerSeat: 15,
+    period: 'month',
+    minMembers: 5,
+    maxMembers: 30,
+    jobsPerMember: -1, // unlimited
+    features: [
+      '5-30 team members',
+      'Unlimited shared jobs',
+      'Full Master features for all members',
+      'Premium AI for all members',
+      'Advanced team analytics',
+      'Custom branding',
+      'Data export & API access',
+      'Priority support',
+      'Unlimited activity history',
+    ],
+    limits: {
+      aiAnalysis: true,
+      coverLetters: true,
+      resumeMatcher: true,
+      teamAnalytics: true,
+      activityHistory: -1, // unlimited
+      realtime: true,
+      customBranding: true,
+      apiAccess: true,
+      prioritySupport: true,
+    },
+    aiModel: 'premium',
+  },
+  master_yearly: {
+    id: 'org_master_yearly',
+    name: 'Master Team (Yearly)',
+    pricePerSeat: 12, // $144/year per seat = $12/mo
+    period: 'year',
+    yearlyPrice: 144, // per seat per year
+    minMembers: 5,
+    maxMembers: 30,
+    jobsPerMember: -1,
+    features: [
+      'Everything in Master Team Monthly',
+      '20% savings (billed yearly)',
+    ],
+    limits: {
+      aiAnalysis: true,
+      coverLetters: true,
+      resumeMatcher: true,
+      teamAnalytics: true,
+      activityHistory: -1,
+      realtime: true,
+      customBranding: true,
+      apiAccess: true,
+      prioritySupport: true,
+    },
+    aiModel: 'premium',
+  }
+}
+
+/**
+ * Discounts for existing individual subscribers
+ */
+export const ORG_DISCOUNTS = {
+  // Current individual plan -> discount on org plan
+  pro: {
+    org_pro: 0.25, // 25% off Pro Team if user has Pro individual
+    org_master: 0.15, // 15% off Master Team
+  },
+  master: {
+    org_pro: 0.30, // 30% off Pro Team if user has Master individual
+    org_master: 0.30, // 30% off Master Team
+  }
+}
+
+/**
+ * Calculate organization plan price
+ * @param {string} plan - 'pro', 'master', etc.
+ * @param {number} members - Number of team members
+ * @param {string} userPlan - User's current individual plan for discount
+ * @returns {object} Price details
+ */
+export const calculateOrgPrice = (plan, members, userPlan = 'free') => {
+  const orgPlan = ORG_PLANS[plan]
+  if (!orgPlan) return null
+
+  const basePrice = orgPlan.pricePerSeat * members
+  let discount = 0
+
+  // Apply discount if user has individual subscription
+  if (userPlan && ORG_DISCOUNTS[userPlan]) {
+    discount = ORG_DISCOUNTS[userPlan][`org_${plan}`] || 0
+  }
+
+  const discountAmount = basePrice * discount
+  const finalPrice = basePrice - discountAmount
+
+  return {
+    basePrice: basePrice.toFixed(2),
+    discount: discount * 100, // percentage
+    discountAmount: discountAmount.toFixed(2),
+    finalPrice: finalPrice.toFixed(2),
+    pricePerSeat: (finalPrice / members).toFixed(2),
+    period: orgPlan.period,
+    isYearly: orgPlan.period === 'year',
+    yearlyTotal: orgPlan.period === 'year' ? (finalPrice).toFixed(2) : (finalPrice * 12).toFixed(2)
+  }
+}
+
+/**
+ * Get checkout URL for organization plan
+ * @param {string} plan - 'pro', 'master', etc.
+ * @param {number} members - Number of seats
+ * @param {object} options - Additional options
+ */
+export const getOrgCheckoutUrl = (plan, members, options = {}) => {
+  const planKey = `org_${plan}_${options.yearly ? 'yearly' : 'monthly'}`
+  const baseUrl = LEMONSQUEEZY_CONFIG.checkoutUrls[planKey]
+
+  if (!baseUrl) {
+    console.error(`No checkout URL configured for org plan: ${planKey}`)
+    return null
+  }
+
+  const params = new URLSearchParams()
+
+  // Quantity (number of seats)
+  params.set('checkout[quantity]', members.toString())
+
+  if (options.email) {
+    params.set('checkout[email]', options.email)
+  }
+  if (options.name) {
+    params.set('checkout[name]', options.name)
+  }
+  if (options.userId) {
+    params.set('checkout[custom][user_id]', options.userId)
+  }
+  if (options.orgId) {
+    params.set('checkout[custom][org_id]', options.orgId)
+  }
+  if (options.orgName) {
+    params.set('checkout[custom][org_name]', options.orgName)
+  }
+
+  // Apply discount code if user has individual subscription
+  if (options.discountCode) {
+    params.set('checkout[discount_code]', options.discountCode)
+  }
+
+  // Enable test mode in development
+  if (import.meta.env.DEV) {
+    params.set('checkout[test]', 'true')
+  }
+
+  const queryString = params.toString()
+  return queryString ? `${baseUrl}?${queryString}` : baseUrl
+}
+
+/**
+ * Open organization checkout
+ */
+export const openOrgCheckout = (plan, members, options = {}) => {
+  const url = getOrgCheckoutUrl(plan, members, options)
+  if (url) {
+    window.open(url, '_blank')
+  }
+}
+
+/**
  * Check if user has active subscription
  * This should be called after webhook updates user metadata in Supabase
  */
@@ -284,4 +544,9 @@ export default {
   checkSubscription,
   startFreeTrial,
   PLANS,
+  ORG_PLANS,
+  ORG_DISCOUNTS,
+  calculateOrgPrice,
+  getOrgCheckoutUrl,
+  openOrgCheckout,
 }

@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
+import { useOrganization } from '../context/OrganizationContext'
+import { FiChevronDown, FiUser, FiPlus } from 'react-icons/fi'
+import { HiOutlineBuildingOffice2 } from 'react-icons/hi2'
+import { ORG_PLANS } from '../lib/payments'
 
 // Icons as SVG components
 const Icons = {
@@ -240,13 +244,25 @@ const MenuItem = ({ id, label, icon, isActive, onClick, isDark, color }) => (
 
 const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSuperAdmin, onSignOut }) => {
   const { isDark, toggleTheme } = useTheme()
+  const {
+    activeMode,
+    organizations,
+    currentOrg,
+    switchToOrganization,
+    switchToPersonal,
+    isOrgMode
+  } = useOrganization()
+
   const [openSections, setOpenSections] = useState({
     jobs: true,
     dashboard: true,
     aiTools: false,
     learn: false,
+    general: false,
+    freelancing: false,
   })
   const [showUserMenu, setShowUserMenu] = useState(false)
+  const [showModeMenu, setShowModeMenu] = useState(false)
 
   const toggleSection = (section) => {
     setOpenSections(prev => ({ ...prev, [section]: !prev[section] }))
@@ -259,6 +275,12 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
     { id: 'applied', label: 'Applied', icon: Icons.applied, count: stats.applied },
     { id: 'interview', label: 'Interviews', icon: Icons.interview, count: stats.interview },
     { id: 'offers', label: 'Offers', icon: Icons.offers, count: stats.offer },
+    { id: 'applicationTracker', label: 'Application Tracker', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/>
+        <path d="M12 6v6l4 2"/>
+      </svg>
+    )},
   ]
 
   // Dashboard sub-items
@@ -305,6 +327,52 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
     )},
   ]
 
+  // General sub-items (Contacts & Referrals)
+  const generalItems = [
+    { id: 'contacts', label: 'Contacts', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M21 12h-6"/><path d="M18 9v6"/>
+      </svg>
+    )},
+    { id: 'referrals', label: 'Referrals', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+      </svg>
+    )},
+  ]
+
+  // Freelancing sub-items (Admin Only)
+  const freelancingItems = [
+    { id: 'freelancingClients', label: 'Clients', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
+      </svg>
+    )},
+    { id: 'freelancingPipeline', label: 'Pipeline', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+        <line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/>
+      </svg>
+    )},
+    { id: 'freelancingTemplates', label: 'Templates', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+        <polyline points="22,6 12,13 2,6"/>
+      </svg>
+    )},
+    { id: 'freelancingAnalytics', label: 'Analytics', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <line x1="18" y1="20" x2="18" y2="10"/>
+        <line x1="12" y1="20" x2="12" y2="4"/>
+        <line x1="6" y1="20" x2="6" y2="14"/>
+      </svg>
+    )},
+  ]
+
   const sidebarClasses = isMobile
     ? `w-64 h-full backdrop-blur-xl border-r flex flex-col overflow-y-auto transition-colors ${
         isDark ? 'bg-dark-800 border-white/5' : 'bg-white border-black/5'
@@ -315,15 +383,129 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
 
   return (
     <aside className={sidebarClasses}>
-      {/* Logo */}
-      <div className={`p-5 border-b ${isDark ? 'border-white/5' : 'border-black/5'}`}>
+      {/* Logo & Mode Switcher */}
+      <div className={`p-4 border-b ${isDark ? 'border-white/5' : 'border-black/5'}`}>
         <h1 className="text-xl font-semibold tracking-tight">
           <span className={isDark ? 'text-white' : 'text-gray-900'}>JobHunt</span>
           <span className="text-neon-cyan ml-0.5">AI</span>
         </h1>
-        <p className={`text-[11px] mt-0.5 tracking-wide uppercase ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-          Smart Job Tracker
-        </p>
+
+        {/* Mode Switcher */}
+        <div className="relative mt-3">
+          <button
+            onClick={() => setShowModeMenu(!showModeMenu)}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors ${
+              isDark ? 'bg-white/5 hover:bg-white/10' : 'bg-black/5 hover:bg-black/10'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {isOrgMode ? (
+                <>
+                  <HiOutlineBuildingOffice2 className="w-4 h-4 text-purple-400" />
+                  <span className={`text-sm font-medium truncate max-w-[120px] ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                    {currentOrg?.name || 'Organization'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <FiUser className="w-4 h-4 text-blue-400" />
+                  <span className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>Personal</span>
+                </>
+              )}
+            </div>
+            <FiChevronDown className={`w-4 h-4 transition-transform ${showModeMenu ? 'rotate-180' : ''} ${isDark ? 'text-gray-400' : 'text-gray-500'}`} />
+          </button>
+
+          {/* Mode Dropdown */}
+          <AnimatePresence>
+            {showModeMenu && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setShowModeMenu(false)} />
+                <motion.div
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className={`absolute left-0 right-0 top-full mt-1 rounded-xl shadow-xl z-20 py-1 ${
+                    isDark ? 'bg-gray-800 border border-gray-700' : 'bg-white border border-gray-200'
+                  }`}
+                >
+                  {/* Personal Mode */}
+                  <button
+                    onClick={() => {
+                      switchToPersonal()
+                      setShowModeMenu(false)
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${
+                      !isOrgMode
+                        ? isDark ? 'bg-blue-500/10 text-blue-400' : 'bg-blue-50 text-blue-600'
+                        : isDark ? 'hover:bg-white/5 text-gray-300' : 'hover:bg-gray-50 text-gray-700'
+                    }`}
+                  >
+                    <FiUser className="w-4 h-4" />
+                    <div className="flex-1">
+                      <span className="text-sm font-medium">Personal</span>
+                    </div>
+                    {!isOrgMode && <span className="text-xs text-blue-400">Active</span>}
+                  </button>
+
+                  {/* Divider */}
+                  {organizations.length > 0 && (
+                    <div className={`my-1 border-t ${isDark ? 'border-gray-700' : 'border-gray-200'}`} />
+                  )}
+
+                  {/* Organizations */}
+                  {organizations.map(org => {
+                    const isActive = isOrgMode && currentOrg?.id === org.id
+                    const plan = ORG_PLANS[org.plan] || ORG_PLANS.free
+                    return (
+                      <button
+                        key={org.id}
+                        onClick={() => {
+                          switchToOrganization(org)
+                          setShowModeMenu(false)
+                          setActiveTab('orgDashboard')
+                        }}
+                        className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${
+                          isActive
+                            ? isDark ? 'bg-purple-500/10 text-purple-400' : 'bg-purple-50 text-purple-600'
+                            : isDark ? 'hover:bg-white/5 text-gray-300' : 'hover:bg-gray-50 text-gray-700'
+                        }`}
+                      >
+                        <HiOutlineBuildingOffice2 className="w-4 h-4" />
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-medium truncate block">{org.name}</span>
+                          <span className={`text-xs ${
+                            org.plan === 'master' ? 'text-purple-400' :
+                            org.plan === 'pro' ? 'text-blue-400' : 'text-gray-500'
+                          }`}>
+                            {plan.name}
+                          </span>
+                        </div>
+                        {isActive && <span className="text-xs text-purple-400">Active</span>}
+                      </button>
+                    )
+                  })}
+
+                  {/* Create Organization */}
+                  <div className={`mt-1 pt-1 border-t ${isDark ? 'border-gray-700' : 'border-gray-200'}`}>
+                    <button
+                      onClick={() => {
+                        setShowModeMenu(false)
+                        setActiveTab('organizations')
+                      }}
+                      className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${
+                        isDark ? 'hover:bg-white/5 text-gray-400' : 'hover:bg-gray-50 text-gray-600'
+                      }`}
+                    >
+                      <FiPlus className="w-4 h-4" />
+                      <span className="text-sm">Create Organization</span>
+                    </button>
+                  </div>
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       {/* Main Menu */}
@@ -451,20 +633,76 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
           isDark={isDark}
         />
 
-        {/* Referrals */}
-        <MenuItem
-          id="referrals"
-          label="Referrals"
+        {/* General Section (Contacts & Referrals) */}
+        <MenuSection
+          title="General"
           icon={
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-              <circle cx="9" cy="7" r="4"/>
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+              <line x1="9" y1="9" x2="9.01" y2="9"/>
+              <line x1="15" y1="9" x2="15.01" y2="9"/>
             </svg>
           }
-          isActive={activeTab === 'referrals'}
+          isOpen={openSections.general}
+          onToggle={() => toggleSection('general')}
+          activeTab={activeTab}
+          isDark={isDark}
+        >
+          {generalItems.map(item => (
+            <SubMenuItem
+              key={item.id}
+              {...item}
+              isActive={activeTab === item.id}
+              onClick={setActiveTab}
+              isDark={isDark}
+            />
+          ))}
+        </MenuSection>
+
+        {/* Freelancing Section (Admin Only) */}
+        {isSuperAdmin && (
+          <MenuSection
+            title="Freelancing"
+            icon={
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 6v6l4 2"/>
+              </svg>
+            }
+            isOpen={openSections.freelancing}
+            onToggle={() => toggleSection('freelancing')}
+            activeTab={activeTab}
+            isDark={isDark}
+          >
+            {freelancingItems.map(item => (
+              <SubMenuItem
+                key={item.id}
+                {...item}
+                isActive={activeTab === item.id}
+                onClick={setActiveTab}
+                isDark={isDark}
+              />
+            ))}
+          </MenuSection>
+        )}
+
+        {/* Organizations */}
+        <MenuItem
+          id="organizations"
+          label="Organizations"
+          icon={
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M3 21h18"/>
+              <path d="M5 21V7l8-4v18"/>
+              <path d="M19 21V11l-6-4"/>
+              <path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/>
+            </svg>
+          }
+          isActive={activeTab === 'organizations' || activeTab === 'orgDashboard' || activeTab === 'orgSettings'}
           onClick={setActiveTab}
           isDark={isDark}
+          color="text-purple-400"
         />
 
         {/* Admin Panel (if super admin) */}

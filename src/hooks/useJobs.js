@@ -65,12 +65,24 @@ export function useJobs() {
     const handleSyncEvent = () => {
       setTimeout(loadJobs, 500)
     }
+
+    // Handle job applied event - immediate refresh
+    const handleJobApplied = (event) => {
+      console.log('Job applied event received:', event.detail)
+      // Immediate reload to get updated status from Supabase
+      loadJobs()
+    }
+
     window.addEventListener('jobhunt-job-added', handleSyncEvent)
     window.addEventListener('jobhunt-extension-synced', handleSyncEvent)
+    window.addEventListener('jobhunt-jobs-updated', handleSyncEvent)
+    window.addEventListener('jobhunt-job-applied', handleJobApplied)
 
     return () => {
       window.removeEventListener('jobhunt-job-added', handleSyncEvent)
       window.removeEventListener('jobhunt-extension-synced', handleSyncEvent)
+      window.removeEventListener('jobhunt-jobs-updated', handleSyncEvent)
+      window.removeEventListener('jobhunt-job-applied', handleJobApplied)
     }
   }, [loadJobs])
 

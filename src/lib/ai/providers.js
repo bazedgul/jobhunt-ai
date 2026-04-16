@@ -66,6 +66,7 @@ export const FEATURE_PROVIDERS = {
   interviewPrep: 'groq',     // Interview uses Groq
   coverLetter: 'groq',       // Cover letter uses Groq
   learning: 'groq',          // Learning uses Groq
+  businessAnalysis: 'groq',  // Client business analysis uses Groq
   default: 'groq',           // General default
 }
 

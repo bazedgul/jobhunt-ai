@@ -3,6 +3,7 @@ import { useTheme } from '../context/ThemeContext'
 import SettingsSection from '../components/common/SettingsSection'
 import TwoFactorSetup from '../components/TwoFactorSetup'
 import ProfileSettings from '../components/ProfileSettings'
+import GmailSettings from '../components/gmail/GmailSettings'
 
 function SettingsPage({
   user,
@@ -118,6 +119,13 @@ function SettingsPage({
                   Protect your account by requiring a verification code in addition to your password when signing in.
                 </p>
               </div>
+            </div>
+          </SettingsSection>
+
+          {/* Gmail Integration Section */}
+          <SettingsSection title="Gmail Integration" icon="📧">
+            <div className="pt-3">
+              <GmailSettings />
             </div>
           </SettingsSection>
 

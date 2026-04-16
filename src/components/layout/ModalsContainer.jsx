@@ -15,6 +15,7 @@ import ResumeMatcherModal from '../ResumeMatcherModal'
 import SalaryNegotiationModal from '../SalaryNegotiationModal'
 import CompanyResearch from '../CompanyResearch'
 import WhatsNewModal from '../WhatsNewModal'
+import ShareJobModal from '../organization/ShareJobModal'
 
 function ModalsContainer({
   modals,
@@ -37,6 +38,7 @@ function ModalsContainer({
     resumeMatcher,
     salaryNegotiation,
     companyResearch,
+    shareJobModal,
     closeAddModal,
     closeDeleteConfirm,
     closeAiAnalysis,
@@ -49,6 +51,7 @@ function ModalsContainer({
     closeResumeMatcher,
     closeSalaryNegotiation,
     closeCompanyResearch,
+    closeShareJob,
   } = modals
 
   const {
@@ -156,6 +159,13 @@ function ModalsContainer({
 
       {/* What's New Modal - Shows on version update */}
       <WhatsNewModal />
+
+      {/* Share Job Modal */}
+      <ShareJobModal
+        isOpen={shareJobModal.isOpen}
+        job={shareJobModal.job}
+        onClose={closeShareJob}
+      />
 
       {/* Comparison Limit Alert */}
       <AnimatePresence>

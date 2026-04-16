@@ -7,6 +7,25 @@ export { default as InterviewPrepPage } from './InterviewPrepPage'
 export { default as LearningHubPage } from './LearningHubPage'
 export { default as AIJobFinderPage } from './AIJobFinderPage'
 
+// Organization pages
+export { default as OrganizationsPage } from './OrganizationsPage'
+export { default as OrganizationDashboard } from './OrganizationDashboard'
+export { default as OrganizationSettings } from './OrganizationSettings'
+export { default as AcceptInvitePage } from './AcceptInvitePage'
+
+// Gmail Integration pages
+export { default as ContactsPage } from './ContactsPage'
+export { default as GmailCallbackPage } from './GmailCallbackPage'
+
+// Application Tracker
+export { default as ApplicationTrackerPage } from './ApplicationTrackerPage'
+
+// Freelancing / Client Hunter (Admin Only)
+export { default as FreelancingClientsPage } from './FreelancingClientsPage'
+export { default as FreelancingPipelinePage } from './FreelancingPipelinePage'
+export { default as FreelancingTemplatesPage } from './FreelancingTemplatesPage'
+export { default as FreelancingAnalyticsPage } from './FreelancingAnalyticsPage'
+
 // Re-export from components (these will be moved later)
 export { default as SkillGapPage } from '../components/SkillGapPage'
 export { default as MarketInsightsPage } from '../components/MarketInsightsPage'
