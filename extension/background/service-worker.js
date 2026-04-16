@@ -129,7 +129,89 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch(e => sendResponse({ success: false, error: e.message }))
     return true
   }
+
+  // Quick Save job from any website
+  if (message.action === 'quickSaveJob') {
+    handleQuickSaveJob(message.job, message.userId)
+      .then(result => sendResponse(result))
+      .catch(e => sendResponse({ success: false, error: e.message }))
+    return true
+  }
 })
+
+// Handle quick save job
+async function handleQuickSaveJob(job, userId) {
+  try {
+    const config = await chrome.storage.local.get(['supabaseUrl', 'supabaseAnonKey'])
+    const { authUser } = await chrome.storage.local.get('authUser')
+
+    if (!config.supabaseUrl || !authUser?.access_token) {
+      throw new Error('Not configured or not logged in')
+    }
+
+    // Add to local storage first
+    const storageKey = `savedJobs_${userId}`
+    const { [storageKey]: existingJobs = [] } = await chrome.storage.local.get(storageKey)
+
+    // Check for duplicate
+    const isDuplicate = existingJobs.some(j => j.url === job.url)
+    if (isDuplicate) {
+      return { success: false, error: 'Job already saved' }
+    }
+
+    // Add job
+    const newJob = {
+      ...job,
+      id: `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      user_id: userId,
+      status: 'saved',
+      source: job.source || 'manual',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    }
+
+    existingJobs.unshift(newJob)
+    await chrome.storage.local.set({ [storageKey]: existingJobs })
+
+    // Save to Supabase
+    try {
+      const response = await fetch(`${config.supabaseUrl}/rest/v1/jobs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authUser.access_token}`,
+          'apikey': config.supabaseAnonKey,
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify(newJob)
+      })
+
+      if (!response.ok) {
+        console.error('Supabase save failed:', response.status)
+      }
+    } catch (e) {
+      console.error('Supabase save error:', e)
+    }
+
+    // Update badge
+    updateBadge(userId)
+
+    // Notify dashboard
+    notifyDashboard(newJob)
+
+    // Show notification
+    chrome.notifications.create({
+      type: 'basic',
+      iconUrl: 'icons/icon128.png',
+      title: 'Job Saved!',
+      message: `${newJob.title} at ${newJob.company}`
+    })
+
+    return { success: true, job: newJob }
+  } catch (error) {
+    console.error('Quick save error:', error)
+    return { success: false, error: error.message }
+  }
 
 // Update extension badge with job count
 async function updateBadge(userId) {
@@ -280,6 +362,65 @@ chrome.runtime.onInstalled.addListener((details) => {
   chrome.storage.local.set({
     settings: { notifications: true }
   })
+
+  // Create context menu for Quick Save
+  chrome.contextMenus.create({
+    id: 'jobhunt-quick-save',
+    title: 'Save to JobHunt AI',
+    contexts: ['page', 'link']
+  })
+})
+
+// Handle context menu click
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === 'jobhunt-quick-save') {
+    // Check if user is logged in
+    const { authUser } = await chrome.storage.local.get('authUser')
+
+    if (!authUser || !authUser.access_token) {
+      // Show notification to login first
+      chrome.notifications.create({
+        type: 'basic',
+        iconUrl: 'icons/icon128.png',
+        title: 'Login Required',
+        message: 'Please login to JobHunt AI extension first.'
+      })
+      return
+    }
+
+    // Inject quick save script
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ['content/quick-save.js']
+      })
+
+      // Also inject CSS
+      await chrome.scripting.insertCSS({
+        target: { tabId: tab.id },
+        files: ['content/quick-save.css']
+      })
+
+      // Send message to show modal with page info
+      setTimeout(() => {
+        chrome.tabs.sendMessage(tab.id, {
+          action: 'showQuickSaveModal',
+          pageTitle: tab.title,
+          pageUrl: info.linkUrl || tab.url,
+          userId: authUser.id,
+          userEmail: authUser.email
+        })
+      }, 100)
+    } catch (error) {
+      console.error('Quick save injection error:', error)
+      chrome.notifications.create({
+        type: 'basic',
+        iconUrl: 'icons/icon128.png',
+        title: 'Error',
+        message: 'Could not open Quick Save on this page.'
+      })
+    }
+  }
 })
 
 // Keep service worker alive

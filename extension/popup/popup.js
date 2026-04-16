@@ -278,6 +278,59 @@ async function initMainView(authUser) {
     }
   })
 
+  // Quick Save button - save from any website
+  document.getElementById('quickSaveBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('quickSaveBtn')
+
+    // Get current tab
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+
+    if (!tab || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
+      showQuickSaveMessage(btn, 'Cannot save from this page', 'error')
+      return
+    }
+
+    btn.disabled = true
+    btn.innerHTML = `
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin">
+        <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+      </svg>
+      Opening...
+    `
+
+    try {
+      // Inject quick save script
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ['content/quick-save.js']
+      })
+
+      // Also inject CSS
+      await chrome.scripting.insertCSS({
+        target: { tabId: tab.id },
+        files: ['content/quick-save.css']
+      })
+
+      // Send message to show modal
+      setTimeout(() => {
+        chrome.tabs.sendMessage(tab.id, {
+          action: 'showQuickSaveModal',
+          pageTitle: tab.title,
+          pageUrl: tab.url,
+          userId: authUser.id,
+          userEmail: authUser.email
+        })
+
+        // Close popup
+        window.close()
+      }, 100)
+
+    } catch (error) {
+      console.error('Quick save error:', error)
+      showQuickSaveMessage(btn, 'Cannot open on this page', 'error')
+    }
+  })
+
   // Sync button - fetch jobs from Supabase
   document.getElementById('syncBtn').addEventListener('click', async () => {
     const btn = document.getElementById('syncBtn')
@@ -403,7 +456,7 @@ function renderJobsList(jobs) {
           </svg>
         </span>
         <p>No jobs saved yet</p>
-        <small>Visit LinkedIn, Indeed, or Glassdoor to save jobs</small>
+        <small>Save jobs from any website using Quick Save</small>
       </div>
     `
     return
@@ -435,6 +488,33 @@ function escapeHtml(text) {
   const div = document.createElement('div')
   div.textContent = text || ''
   return div.innerHTML
+}
+
+function showQuickSaveMessage(btn, message, type) {
+  const icon = type === 'success'
+    ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+        <polyline points="22 4 12 14.01 9 11.01"/>
+       </svg>`
+    : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+       </svg>`
+
+  btn.innerHTML = `${icon} ${message}`
+
+  setTimeout(() => {
+    btn.innerHTML = `
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="16"/>
+        <line x1="8" y1="12" x2="16" y2="12"/>
+      </svg>
+      Quick Save (Any Website)
+    `
+    btn.disabled = false
+  }, 2000)
 }
 
 function showMessage(btn, message, type) {

@@ -1,26 +1,18 @@
 {
   "manifest_version": 3,
   "name": "JobHunt AI",
-  "version": "1.1.0",
-  "description": "Save jobs from LinkedIn, Indeed, and Glassdoor with one click.",
+  "version": "1.2.0",
+  "description": "Save jobs from any website with one click - LinkedIn, Indeed, Glassdoor, and more.",
   "permissions": [
     "storage",
     "activeTab",
     "tabs",
-    "notifications"
+    "notifications",
+    "contextMenus",
+    "scripting"
   ],
   "host_permissions": [
-    "https://www.linkedin.com/*",
-    "https://linkedin.com/*",
-    "https://*.indeed.com/*",
-    "https://www.indeed.com/*",
-    "https://indeed.com/*",
-    "https://*.glassdoor.com/*",
-    "https://www.glassdoor.com/*",
-    "https://www.glassdoor.co.in/*",
-    "https://www.glassdoor.co.uk/*",
-    "http://localhost:*/*",
-    "https://jobhunt-ai-eight.vercel.app/*"
+    "<all_urls>"
   ],
   "action": {
     "default_popup": "popup/popup.html",
@@ -70,6 +62,12 @@
         "https://jobhunt-ai-eight.vercel.app/*"
       ],
       "js": ["content/dashboard-sync.js"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["content/quick-save.css"],
+      "matches": ["<all_urls>"]
     }
   ]
 }

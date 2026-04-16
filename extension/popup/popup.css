@@ -438,6 +438,35 @@ body {
   animation: spin 1s linear infinite;
 }
 
+/* Quick Save Button */
+.btn-quick-save {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.1) 0%, rgba(0, 245, 255, 0.1) 100%);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  border-radius: 8px;
+  color: #22c55e;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-quick-save:hover {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(0, 245, 255, 0.2) 100%);
+  border-color: rgba(34, 197, 94, 0.5);
+}
+
+.btn-quick-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Footer */
 .footer {
   text-align: center;
@@ -453,6 +482,12 @@ body {
   border-radius: 4px;
   margin: 0 2px;
   color: #666;
+}
+
+.platform-plus {
+  background: rgba(34, 197, 94, 0.1);
+  color: #22c55e;
+  border: 1px solid rgba(34, 197, 94, 0.2);
 }
 
 /* Loading */
