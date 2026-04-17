@@ -276,6 +276,7 @@ async function handleQuickSaveJob(job, userId) {
     console.error('Quick save error:', error)
     return { success: false, error: error.message }
   }
+}
 
 // Update extension badge with job count
 async function updateBadge(userId) {

@@ -32,6 +32,11 @@
   },
   "content_scripts": [
     {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["content/meet-assistant.js"],
+      "run_at": "document_idle"
+    },
+    {
       "matches": ["https://www.linkedin.com/jobs/*", "https://linkedin.com/jobs/*"],
       "js": ["content/linkedin.js"],
       "css": ["content/styles.css"]
@@ -64,22 +69,47 @@
       "js": ["content/dashboard-sync.js"]
     },
     {
-      "matches": ["<all_urls>"],
+      "matches": [
+        "https://relocate.me/*",
+        "https://www.relocate.me/*",
+        "https://wellfound.com/*",
+        "https://www.wellfound.com/*",
+        "https://angel.co/*",
+        "https://www.angel.co/*",
+        "https://dice.com/*",
+        "https://www.dice.com/*",
+        "https://monster.com/*",
+        "https://www.monster.com/*",
+        "https://ziprecruiter.com/*",
+        "https://www.ziprecruiter.com/*",
+        "https://simplyhired.com/*",
+        "https://www.simplyhired.com/*",
+        "https://stackoverflow.com/jobs/*",
+        "https://remoteok.com/*",
+        "https://www.remoteok.com/*",
+        "https://weworkremotely.com/*",
+        "https://www.weworkremotely.com/*",
+        "https://remotive.com/*",
+        "https://www.remotive.com/*",
+        "https://jobs.lever.co/*",
+        "https://boards.greenhouse.io/*",
+        "https://*.myworkdayjobs.com/*",
+        "https://careers.google.com/*",
+        "https://amazon.jobs/*",
+        "https://www.amazon.jobs/*",
+        "https://careers.microsoft.com/*",
+        "https://www.metacareers.com/*",
+        "https://jobs.apple.com/*",
+        "https://naukri.com/*",
+        "https://www.naukri.com/*",
+        "https://rozee.pk/*",
+        "https://www.rozee.pk/*",
+        "https://*.smartrecruiters.com/*",
+        "https://*.lever.co/*",
+        "https://*.greenhouse.io/*"
+      ],
       "js": ["content/universal-save.js"],
-      "run_at": "document_idle",
-      "exclude_matches": [
-        "https://www.linkedin.com/*",
-        "https://linkedin.com/*",
-        "https://www.indeed.com/*",
-        "https://indeed.com/*",
-        "https://*.indeed.com/*",
-        "https://www.glassdoor.com/*",
-        "https://www.glassdoor.co.in/*",
-        "https://www.glassdoor.co.uk/*",
-        "https://*.glassdoor.com/*",
-        "http://localhost:*/*",
-        "https://jobhunt-ai-eight.vercel.app/*"
-      ]
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
