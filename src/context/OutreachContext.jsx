@@ -76,6 +76,8 @@ export const OutreachProvider = ({ children }) => {
     seniority: 'all',
     scoreRange: [0, 100],
     status: 'all',
+    sortBy: 'newest', // 'newest', 'oldest', 'name', 'score', 'company'
+    showFavoritesOnly: false,
   })
 
   // =====================================================
@@ -508,10 +510,48 @@ export const OutreachProvider = ({ children }) => {
   }
 
   // =====================================================
+  // TOGGLE FAVORITE
+  // =====================================================
+  const toggleFavorite = async (contactId) => {
+    try {
+      // Find current state
+      const recruiter = recruiters.find(r => r.id === contactId)
+      if (!recruiter) return { error: 'Recruiter not found' }
+
+      const newFavoriteState = !recruiter.is_favorite
+
+      // Update in database
+      const { error } = await supabase
+        .from('contacts')
+        .update({ is_favorite: newFavoriteState })
+        .eq('id', contactId)
+
+      if (error) throw error
+
+      // Update local state
+      setRecruiters(prev => prev.map(r =>
+        r.id === contactId ? { ...r, is_favorite: newFavoriteState } : r
+      ))
+
+      toast.success(newFavoriteState ? 'Added to favorites!' : 'Removed from favorites')
+      return { error: null }
+    } catch (err) {
+      console.error('Toggle favorite error:', err)
+      toast.error('Failed to update favorite')
+      return { error: err.message }
+    }
+  }
+
+  // =====================================================
   // FILTERED RECRUITERS
   // =====================================================
   const getFilteredRecruiters = useCallback(() => {
     let filtered = [...recruiters]
+
+    // Filter favorites only
+    if (filters.showFavoritesOnly) {
+      filtered = filtered.filter(r => r.is_favorite)
+    }
 
     // Search
     if (filters.search) {
@@ -533,6 +573,29 @@ export const OutreachProvider = ({ children }) => {
     filtered = filtered.filter(r => {
       const score = r.lead_score || 0
       return score >= filters.scoreRange[0] && score <= filters.scoreRange[1]
+    })
+
+    // Sort - favorites always first, then by selected sort option
+    filtered.sort((a, b) => {
+      // Favorites first
+      if (a.is_favorite && !b.is_favorite) return -1
+      if (!a.is_favorite && b.is_favorite) return 1
+
+      // Then sort by selected option
+      switch (filters.sortBy) {
+        case 'newest':
+          return new Date(b.created_at) - new Date(a.created_at)
+        case 'oldest':
+          return new Date(a.created_at) - new Date(b.created_at)
+        case 'name':
+          return (a.name || '').localeCompare(b.name || '')
+        case 'score':
+          return (b.lead_score || 0) - (a.lead_score || 0)
+        case 'company':
+          return (a.company || '').localeCompare(b.company || '')
+        default:
+          return new Date(b.created_at) - new Date(a.created_at)
+      }
     })
 
     return filtered
@@ -601,6 +664,7 @@ export const OutreachProvider = ({ children }) => {
     updateLeadScore,
     generateEmail,
     sendOutreachEmailNow,
+    toggleFavorite,
 
     // Constants
     OUTREACH_STATUSES,

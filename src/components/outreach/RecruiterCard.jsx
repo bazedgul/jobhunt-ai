@@ -51,12 +51,23 @@ const Icons = {
       <polyline points="12 6 12 12 16 14"/>
     </svg>
   ),
+  star: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+    </svg>
+  ),
+  starFilled: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2">
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+    </svg>
+  ),
 }
 
 const RecruiterCard = ({
   recruiter,
   onStartOutreach,
   onViewDetails,
+  onToggleFavorite,
   isDark: propIsDark,
 }) => {
   const { isDark: themeIsDark } = useTheme()
@@ -137,8 +148,26 @@ const RecruiterCard = ({
               </p>
             </div>
 
-            {/* Lead Score */}
-            <LeadScoreBadge score={recruiter.lead_score || 50} size="sm" showLabel={false} />
+            {/* Favorite Star & Lead Score */}
+            <div className="flex items-center gap-1">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onToggleFavorite?.(recruiter.id)
+                }}
+                className={`p-1 rounded-lg transition-all ${
+                  recruiter.is_favorite
+                    ? 'text-yellow-400 hover:text-yellow-500'
+                    : isDark
+                      ? 'text-gray-600 hover:text-yellow-400'
+                      : 'text-gray-300 hover:text-yellow-400'
+                }`}
+                title={recruiter.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
+              >
+                {recruiter.is_favorite ? Icons.starFilled : Icons.star}
+              </button>
+              <LeadScoreBadge score={recruiter.lead_score || 50} size="sm" showLabel={false} />
+            </div>
           </div>
 
           {/* Company */}

@@ -8,6 +8,7 @@
 -- =====================================================
 -- Add new columns for recruiter outreach functionality
 ALTER TABLE contacts ADD COLUMN IF NOT EXISTS location TEXT;  -- city, country
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_favorite BOOLEAN DEFAULT FALSE;  -- mark as favorite
 ALTER TABLE contacts ADD COLUMN IF NOT EXISTS seniority_level TEXT;  -- 'recruiter', 'senior_recruiter', 'hr_manager', 'talent_head'
 ALTER TABLE contacts ADD COLUMN IF NOT EXISTS hiring_roles TEXT[];  -- roles they typically hire for
 ALTER TABLE contacts ADD COLUMN IF NOT EXISTS industries TEXT[];  -- industries they recruit in
