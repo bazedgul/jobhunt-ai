@@ -20,11 +20,17 @@ export { default as GmailCallbackPage } from './GmailCallbackPage'
 // Application Tracker
 export { default as ApplicationTrackerPage } from './ApplicationTrackerPage'
 
+// Interview AI Mobile Companion
+export { default as InterviewMobilePage } from './InterviewMobilePage'
+
 // Freelancing / Client Hunter (Admin Only)
 export { default as FreelancingClientsPage } from './FreelancingClientsPage'
 export { default as FreelancingPipelinePage } from './FreelancingPipelinePage'
 export { default as FreelancingTemplatesPage } from './FreelancingTemplatesPage'
 export { default as FreelancingAnalyticsPage } from './FreelancingAnalyticsPage'
+
+// Recruiter Outreach
+export { default as RecruiterOutreachPage } from './RecruiterOutreachPage'
 
 // Re-export from components (these will be moved later)
 export { default as SkillGapPage } from '../components/SkillGapPage'

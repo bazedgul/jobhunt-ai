@@ -754,6 +754,9 @@ export const GmailProvider = ({ children }) => {
     // Send Email (for outreach)
     sendOutreachEmail,
 
+    // Access token (for direct API calls if needed)
+    accessToken: tokens?.access_token || null,
+
     // Handle OAuth callback (exposed for callback page)
     handleOAuthCallback,
   }

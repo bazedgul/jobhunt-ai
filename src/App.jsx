@@ -10,6 +10,7 @@ import { AIConfigProvider } from './context/AIConfigContext'
 import { OrganizationProvider, useOrganization } from './context/OrganizationContext'
 import { GmailProvider } from './context/GmailContext'
 import { FreelancingProvider } from './context/FreelancingContext'
+import { OutreachProvider } from './context/OutreachContext'
 
 // Hooks
 import { useJobs, useModals, useComparison } from './hooks'
@@ -50,6 +51,8 @@ import {
   FreelancingPipelinePage,
   FreelancingTemplatesPage,
   FreelancingAnalyticsPage,
+  InterviewMobilePage,
+  RecruiterOutreachPage,
 } from './pages'
 
 // Auth Components
@@ -205,6 +208,7 @@ function AppContent() {
       freelancingPipeline: 'Client Pipeline',
       freelancingTemplates: 'Email Templates',
       freelancingAnalytics: 'Freelancing Analytics',
+      recruiterOutreach: 'Recruiter Outreach',
     }
     return titles[activeTab] || 'Dashboard'
   }
@@ -448,6 +452,9 @@ function AppContent() {
               </ProtectedRoute>
             )}
 
+            {/* Recruiter Outreach Page */}
+            {activeTab === 'recruiterOutreach' && <RecruiterOutreachPage />}
+
             {/* Invite Accept Page - shown when there's an invite token */}
             {inviteToken && (
               <AcceptInvitePage
@@ -578,6 +585,11 @@ function AuthWrapper() {
     return <GmailCallbackPage />
   }
 
+  // Handle Interview Mobile companion page (no auth required)
+  if (window.location.pathname === '/interview-mobile') {
+    return <InterviewMobilePage />
+  }
+
   if (!user) {
     if (authView === 'forgot') {
       return <ForgotPassword onBackToLogin={() => setAuthView('login')} />
@@ -622,11 +634,13 @@ function App() {
               <OrganizationProvider>
                 <GmailProvider>
                   <FreelancingProvider>
-                    <ToastProvider>
-                      <NotificationProvider>
-                        <AuthWrapper />
-                      </NotificationProvider>
-                    </ToastProvider>
+                    <OutreachProvider>
+                      <ToastProvider>
+                        <NotificationProvider>
+                          <AuthWrapper />
+                        </NotificationProvider>
+                      </ToastProvider>
+                    </OutreachProvider>
                   </FreelancingProvider>
                 </GmailProvider>
               </OrganizationProvider>

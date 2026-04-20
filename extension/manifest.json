@@ -2,17 +2,30 @@
   "manifest_version": 3,
   "name": "JobHunt AI",
   "version": "1.2.0",
-  "description": "Save jobs from any website with one click - LinkedIn, Indeed, Glassdoor, and more.",
+  "description": "Save jobs from LinkedIn, Indeed, and Glassdoor with one click.",
   "permissions": [
     "storage",
     "activeTab",
     "tabs",
-    "notifications",
-    "contextMenus",
-    "scripting"
+    "notifications"
   ],
   "host_permissions": [
-    "<all_urls>"
+    "https://www.linkedin.com/*",
+    "https://linkedin.com/*",
+    "https://*.indeed.com/*",
+    "https://www.indeed.com/*",
+    "https://indeed.com/*",
+    "https://*.glassdoor.com/*",
+    "https://www.glassdoor.com/*",
+    "https://www.glassdoor.co.in/*",
+    "https://www.glassdoor.co.uk/*",
+    "https://www.google.com/maps/*",
+    "https://maps.google.com/*",
+    "https://www.google.com.pk/maps/*",
+    "https://www.google.co.in/maps/*",
+    "https://www.google.co.uk/maps/*",
+    "http://localhost:*/*",
+    "https://jobhunt-ai-eight.vercel.app/*"
   ],
   "action": {
     "default_popup": "popup/popup.html",
@@ -32,14 +45,38 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://meet.google.com/*"],
-      "js": ["content/meet-assistant.js"],
-      "run_at": "document_idle"
-    },
-    {
       "matches": ["https://www.linkedin.com/jobs/*", "https://linkedin.com/jobs/*"],
       "js": ["content/linkedin.js"],
       "css": ["content/styles.css"]
+    },
+    {
+      "matches": ["https://www.linkedin.com/in/*", "https://linkedin.com/in/*"],
+      "js": ["content/linkedin-recruiter.js"],
+      "css": ["content/styles.css"]
+    },
+    {
+      "matches": [
+        "https://www.linkedin.com/company/*",
+        "https://linkedin.com/company/*",
+        "https://www.linkedin.com/school/*",
+        "https://linkedin.com/school/*"
+      ],
+      "js": ["content/linkedin-client.js"],
+      "css": ["content/styles.css"]
+    },
+    {
+      "matches": [
+        "https://www.google.com/maps/*",
+        "https://maps.google.com/*",
+        "https://www.google.com.pk/maps/*",
+        "https://www.google.co.in/maps/*",
+        "https://www.google.co.uk/maps/*",
+        "https://www.google.ca/maps/*",
+        "https://www.google.de/maps/*",
+        "https://www.google.fr/maps/*",
+        "https://www.google.com.au/maps/*"
+      ],
+      "js": ["content/google-maps.js"]
     },
     {
       "matches": [
@@ -67,55 +104,6 @@
         "https://jobhunt-ai-eight.vercel.app/*"
       ],
       "js": ["content/dashboard-sync.js"]
-    },
-    {
-      "matches": [
-        "https://relocate.me/*",
-        "https://www.relocate.me/*",
-        "https://wellfound.com/*",
-        "https://www.wellfound.com/*",
-        "https://angel.co/*",
-        "https://www.angel.co/*",
-        "https://dice.com/*",
-        "https://www.dice.com/*",
-        "https://monster.com/*",
-        "https://www.monster.com/*",
-        "https://ziprecruiter.com/*",
-        "https://www.ziprecruiter.com/*",
-        "https://simplyhired.com/*",
-        "https://www.simplyhired.com/*",
-        "https://stackoverflow.com/jobs/*",
-        "https://remoteok.com/*",
-        "https://www.remoteok.com/*",
-        "https://weworkremotely.com/*",
-        "https://www.weworkremotely.com/*",
-        "https://remotive.com/*",
-        "https://www.remotive.com/*",
-        "https://jobs.lever.co/*",
-        "https://boards.greenhouse.io/*",
-        "https://*.myworkdayjobs.com/*",
-        "https://careers.google.com/*",
-        "https://amazon.jobs/*",
-        "https://www.amazon.jobs/*",
-        "https://careers.microsoft.com/*",
-        "https://www.metacareers.com/*",
-        "https://jobs.apple.com/*",
-        "https://naukri.com/*",
-        "https://www.naukri.com/*",
-        "https://rozee.pk/*",
-        "https://www.rozee.pk/*",
-        "https://*.smartrecruiters.com/*",
-        "https://*.lever.co/*",
-        "https://*.greenhouse.io/*"
-      ],
-      "js": ["content/universal-save.js"],
-      "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["content/quick-save.css"],
-      "matches": ["<all_urls>"]
     }
   ]
 }
