@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useGmail } from '../context/GmailContext'
 import { useTheme } from '../context/ThemeContext'
 import AddContactModal from '../components/gmail/AddContactModal'
+import toast from 'react-hot-toast'
 
 // SVG Icons (matching app design system)
 const Icons = {
@@ -68,6 +69,11 @@ const Icons = {
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
       <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+    </svg>
+  ),
+  sort: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M11 5h10M11 9h7M11 13h4M3 17l3 3 3-3M6 18V4"/>
     </svg>
   ),
 }
@@ -442,6 +448,8 @@ const ContactsPage = () => {
   const [searchQuery, setSearchQuery] = useState('')
   const [filterSource, setFilterSource] = useState('all')
   const [filterType, setFilterType] = useState('all') // all, person, auto-reply
+  const [sortBy, setSortBy] = useState('newest') // newest, oldest, name, company
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
   const [editingContact, setEditingContact] = useState(null)
   const [viewingContact, setViewingContact] = useState(null)
@@ -449,7 +457,12 @@ const ContactsPage = () => {
 
   // Filter contacts
   const filteredContacts = useMemo(() => {
-    let result = contacts
+    let result = [...contacts]
+
+    // Favorites filter
+    if (showFavoritesOnly) {
+      result = result.filter(c => c.is_favorite)
+    }
 
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
@@ -471,8 +484,29 @@ const ContactsPage = () => {
       })
     }
 
+    // Sort - favorites first, then by selected option
+    result.sort((a, b) => {
+      // Favorites always first
+      if (a.is_favorite && !b.is_favorite) return -1
+      if (!a.is_favorite && b.is_favorite) return 1
+
+      // Then sort by selected option
+      switch (sortBy) {
+        case 'newest':
+          return new Date(b.created_at || 0) - new Date(a.created_at || 0)
+        case 'oldest':
+          return new Date(a.created_at || 0) - new Date(b.created_at || 0)
+        case 'name':
+          return (a.name || a.email || '').localeCompare(b.name || b.email || '')
+        case 'company':
+          return (a.company || '').localeCompare(b.company || '')
+        default:
+          return new Date(b.created_at || 0) - new Date(a.created_at || 0)
+      }
+    })
+
     return result
-  }, [contacts, searchQuery, filterSource, filterType])
+  }, [contacts, searchQuery, filterSource, filterType, sortBy, showFavoritesOnly])
 
   // Pagination
   const totalPages = Math.ceil(filteredContacts.length / ITEMS_PER_PAGE)
@@ -484,7 +518,7 @@ const ContactsPage = () => {
   // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchQuery, filterSource, filterType])
+  }, [searchQuery, filterSource, filterType, sortBy, showFavoritesOnly])
 
   // Stats
   const stats = useMemo(() => ({
@@ -505,7 +539,10 @@ const ContactsPage = () => {
   }
 
   const handleFavorite = async (contactId, isFavorite) => {
-    await updateContact(contactId, { is_favorite: isFavorite })
+    const { error } = await updateContact(contactId, { is_favorite: isFavorite })
+    if (!error) {
+      toast.success(isFavorite ? 'Added to favorites!' : 'Removed from favorites')
+    }
   }
 
   const handleDelete = async (contactId) => {
@@ -559,6 +596,38 @@ const ContactsPage = () => {
             }`}
           />
         </div>
+
+        {/* Favorites Toggle */}
+        <button
+          onClick={() => setShowFavoritesOnly(!showFavoritesOnly)}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors ${
+            showFavoritesOnly
+              ? 'bg-yellow-500/20 border-yellow-500/50 text-yellow-500'
+              : isDark
+                ? 'bg-white/5 border-white/10 text-gray-400 hover:text-yellow-400 hover:border-yellow-500/30'
+                : 'bg-white border-gray-200 text-gray-500 hover:text-yellow-500 hover:border-yellow-500/30'
+          }`}
+          title={showFavoritesOnly ? 'Show all' : 'Show favorites only'}
+        >
+          {showFavoritesOnly ? Icons.starFilled : Icons.star}
+          <span className="hidden sm:inline">Favorites</span>
+        </button>
+
+        {/* Sort Dropdown */}
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+          className={`px-4 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${
+            isDark
+              ? 'bg-white/5 border-white/10 text-white'
+              : 'bg-white border-gray-200 text-gray-900'
+          }`}
+        >
+          <option value="newest">Newest First</option>
+          <option value="oldest">Oldest First</option>
+          <option value="name">Name A-Z</option>
+          <option value="company">Company</option>
+        </select>
 
         {/* Type Filter */}
         <div className={`flex items-center gap-1 p-1 rounded-xl ${isDark ? 'bg-white/5' : 'bg-gray-100'}`}>
