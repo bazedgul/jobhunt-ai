@@ -11,6 +11,7 @@ import toast from 'react-hot-toast'
 import {
   generatePersonalizedEmail,
   generateFollowUpEmail,
+  regenerateEmail,
   calculateLeadScore,
 } from '../services/outreachAIService'
 
@@ -247,7 +248,7 @@ export const OutreachProvider = ({ children }) => {
   const startOutreach = async (contactId, emailContent, options = {}) => {
     if (!user || !supabase) return { error: 'Not authenticated' }
 
-    const { scheduleFor = null, jobId = null, jobTitle = null, jobCompany = null } = options
+    const { scheduleFor = null, jobId = null, jobTitle = null, jobCompany = null, attachResume = null } = options
 
     try {
       // Create sequence
@@ -290,7 +291,7 @@ export const OutreachProvider = ({ children }) => {
 
       // If not scheduled, send immediately
       if (!scheduleFor && accessToken) {
-        const result = await sendOutreachEmailNow(email.id, contactId, emailContent)
+        const result = await sendOutreachEmailNow(email.id, contactId, emailContent, attachResume)
         if (result.success) {
           toast.success('Email sent successfully!')
         } else {
@@ -313,7 +314,7 @@ export const OutreachProvider = ({ children }) => {
   // =====================================================
   // SEND EMAIL NOW
   // =====================================================
-  const sendOutreachEmailNow = async (emailId, contactId, emailContent) => {
+  const sendOutreachEmailNow = async (emailId, contactId, emailContent, attachmentUrl = null) => {
     if (!accessToken) {
       return { success: false, error: 'Gmail not connected. Please connect Gmail in settings.' }
     }
@@ -330,12 +331,20 @@ export const OutreachProvider = ({ children }) => {
         return { success: false, error: 'Contact has no email address' }
       }
 
-      // Send via Gmail
-      const result = await sendOutreachEmail({
+      // Prepare email data with optional attachment
+      const emailData = {
         to: contact.email,
         subject: emailContent.subject,
         body: emailContent.body,
-      })
+      }
+
+      // Add attachment if provided
+      if (attachmentUrl) {
+        emailData.attachmentUrl = attachmentUrl
+      }
+
+      // Send via Gmail
+      const result = await sendOutreachEmail(emailData)
 
       if (result.success) {
         // Update email record
@@ -510,6 +519,32 @@ export const OutreachProvider = ({ children }) => {
   }
 
   // =====================================================
+  // REGENERATE EMAIL WITH DIFFERENT STYLE
+  // =====================================================
+  const regenerateEmailContent = async (currentEmail, recruiter, style = 'different_approach') => {
+    try {
+      // Get user profile
+      const { data: userProfile } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .eq('user_id', user.id)
+        .single()
+
+      const result = await regenerateEmail(
+        currentEmail,
+        recruiter,
+        userProfile || {},
+        style
+      )
+
+      return result
+    } catch (err) {
+      console.error('Regenerate email error:', err)
+      return { error: err.message }
+    }
+  }
+
+  // =====================================================
   // TOGGLE FAVORITE
   // =====================================================
   const toggleFavorite = async (contactId) => {
@@ -663,6 +698,7 @@ export const OutreachProvider = ({ children }) => {
     updateSequenceStatus,
     updateLeadScore,
     generateEmail,
+    regenerateEmailContent,
     sendOutreachEmailNow,
     toggleFavorite,
 

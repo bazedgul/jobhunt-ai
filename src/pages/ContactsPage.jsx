@@ -539,10 +539,8 @@ const ContactsPage = () => {
   }
 
   const handleFavorite = async (contactId, isFavorite) => {
-    const { error } = await updateContact(contactId, { is_favorite: isFavorite })
-    if (!error) {
-      toast.success(isFavorite ? 'Added to favorites!' : 'Removed from favorites')
-    }
+    // Toast is handled by updateContact in GmailContext
+    await updateContact(contactId, { is_favorite: isFavorite })
   }
 
   const handleDelete = async (contactId) => {

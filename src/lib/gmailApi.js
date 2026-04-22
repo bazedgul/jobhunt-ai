@@ -736,6 +736,26 @@ export async function saveContact(userId, contactData) {
 }
 
 /**
+ * Update a contact by ID (direct update, not upsert)
+ */
+export async function updateContactById(userId, contactId, updates) {
+  if (!supabase) return { error: 'Supabase not configured' }
+
+  const { data, error } = await supabase
+    .from('contacts')
+    .update({
+      ...updates,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('user_id', userId)
+    .eq('id', contactId)
+    .select()
+    .single()
+
+  return { data, error }
+}
+
+/**
  * Delete a contact from database
  */
 export async function deleteContact(userId, contactId) {

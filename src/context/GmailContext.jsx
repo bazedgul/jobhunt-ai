@@ -22,6 +22,7 @@ import {
   disconnectGmail,
   saveEmail,
   saveContact,
+  updateContactById,
   deleteContact as deleteContactApi,
   getContacts,
   getSyncedEmails,
@@ -657,15 +658,18 @@ export const GmailProvider = ({ children }) => {
     if (!user) return { error: 'Not authenticated' }
 
     try {
-      const { data, error } = await saveContact(user.id, {
-        id: contactId,
-        ...updates,
-      })
+      const { data, error } = await updateContactById(user.id, contactId, updates)
 
-      if (error) throw new Error(error)
+      if (error) throw new Error(error.message || error)
 
       setContacts(prev => prev.map(c => c.id === contactId ? { ...c, ...data } : c))
-      toast.success('Contact updated')
+
+      // Show appropriate toast based on what was updated
+      if ('is_favorite' in updates) {
+        toast.success(updates.is_favorite ? 'Added to favorites!' : 'Removed from favorites')
+      } else {
+        toast.success('Contact updated')
+      }
 
       return { data, error: null }
     } catch (err) {

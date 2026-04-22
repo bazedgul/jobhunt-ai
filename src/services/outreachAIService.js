@@ -204,6 +204,53 @@ Write a polite referral request email that:
 4. Is under 100 words
 
 Return ONLY a JSON object with "subject" and "body" fields, no markdown.`,
+
+    job_application: `You are writing a formal job application email to a recruiter/hiring manager.
+
+Recruiter Info:
+- Name: ${recruiter.name || 'Hiring Manager'}
+- Title: ${recruiter.job_title || recruiter.linkedin_headline || 'Recruiter'}
+- Company: ${recruiter.company || 'the company'}
+${jobContext ? `- Position: ${jobContext.title}` : `- Hiring for: ${recruiter.hiring_roles?.join(', ') || 'various roles'}`}
+
+Your Profile:
+- Name: ${userProfile.full_name || 'Job Seeker'}
+- Skills: ${userProfile.skills || 'software development'}
+- Experience: ${userProfile.years_experience || 'several'} years
+- Target Role: ${userProfile.target_roles || 'Software Engineer'}
+
+Write a professional job application email that:
+1. Clearly states the position you're applying for
+2. Highlights 2-3 most relevant qualifications
+3. Mentions attached resume
+4. Shows genuine enthusiasm for the company
+5. Has a professional closing
+6. Is under 150 words
+
+Return ONLY a JSON object with "subject" and "body" fields, no markdown.`,
+
+    opportunities: `You are writing a general inquiry email about job opportunities.
+
+Recruiter Info:
+- Name: ${recruiter.name || 'Hiring Manager'}
+- Title: ${recruiter.job_title || recruiter.linkedin_headline || 'Recruiter'}
+- Company: ${recruiter.company || 'the company'}
+
+Your Profile:
+- Name: ${userProfile.full_name || 'Job Seeker'}
+- Skills: ${userProfile.skills || 'software development'}
+- Experience: ${userProfile.years_experience || 'several'} years
+- Target Role: ${userProfile.target_roles || 'Software Engineer'}
+
+Write a professional inquiry email asking about opportunities that:
+1. Introduces yourself briefly
+2. Expresses interest in the company
+3. Asks about current or upcoming opportunities
+4. Highlights key strengths that would benefit the company
+5. Requests information about open positions
+6. Is under 120 words
+
+Return ONLY a JSON object with "subject" and "body" fields, no markdown.`,
   }
 
   const prompt = prompts[templateType] || prompts.cold_outreach
@@ -328,6 +375,36 @@ I'm a ${userProfile.target_roles || 'professional'} exploring opportunities at $
 Best,
 ${userProfile.full_name || 'Job Seeker'}`,
     },
+
+    job_application: {
+      subject: `Application for ${jobContext?.title || userProfile.target_roles || 'Software Engineer'} Position`,
+      body: `Dear ${recruiter.name?.split(' ')[0] || 'Hiring Manager'},
+
+I am writing to express my strong interest in the ${jobContext?.title || userProfile.target_roles || 'Software Engineer'} position at ${recruiter.company || 'your company'}.
+
+With ${userProfile.years_experience || 'several'} years of experience in ${userProfile.skills || 'software development'}, I am confident I would be a valuable addition to your team. I have attached my resume for your review.
+
+I am particularly excited about ${recruiter.company || 'your company'}'s innovative work and would welcome the opportunity to contribute to your team's success.
+
+Thank you for considering my application. I look forward to the opportunity to discuss how my skills align with your needs.
+
+Best regards,
+${userProfile.full_name || 'Job Seeker'}`,
+    },
+
+    opportunities: {
+      subject: `Inquiry About ${userProfile.target_roles || 'Engineering'} Opportunities at ${recruiter.company || 'Your Company'}`,
+      body: `Hi ${recruiter.name?.split(' ')[0] || 'there'},
+
+I hope this message finds you well. I'm a ${userProfile.target_roles || 'professional'} with ${userProfile.years_experience || 'several'} years of experience in ${userProfile.skills || 'software development'}.
+
+I've been following ${recruiter.company || 'your company'}'s work and am very impressed with your recent initiatives. I'm reaching out to inquire about any current or upcoming opportunities that might be a good fit for my background.
+
+Would you be open to a brief conversation about potential roles on your team?
+
+Best regards,
+${userProfile.full_name || 'Job Seeker'}`,
+    },
   }
 
   const template = templates[templateType] || templates.cold_outreach
@@ -393,12 +470,127 @@ export function suggestFollowUpDate(lastContactDate, responseStatus) {
   return suggestedDate
 }
 
+/**
+ * Regenerate email with different approach/tone
+ * @param {Object} currentEmail - Current email { subject, body }
+ * @param {Object} recruiter - Recruiter info
+ * @param {Object} userProfile - User profile
+ * @param {string} style - 'more_formal', 'more_casual', 'shorter', 'more_personal', 'different_approach'
+ * @returns {Promise<Object>} - { subject, body, suggestions, error }
+ */
+export async function regenerateEmail(currentEmail, recruiter, userProfile, style = 'different_approach') {
+  const apiKey = getGroqApiKey()
+
+  if (!apiKey) {
+    // Return a simple variation without AI
+    return {
+      subject: currentEmail.subject,
+      body: currentEmail.body.replace(/Hi /g, 'Hello ').replace(/Best,/g, 'Regards,'),
+      suggestions: [
+        'Try a different opening hook',
+        'Mention specific company achievements',
+        'Add a unique value proposition',
+      ],
+      error: null,
+    }
+  }
+
+  const styleInstructions = {
+    more_formal: 'Make the email more formal and professional. Use proper salutations and closing.',
+    more_casual: 'Make the email more friendly and conversational while staying professional.',
+    shorter: 'Make the email more concise. Cut it down to essential points only, under 80 words.',
+    more_personal: 'Add more personal touches. Reference specific details about their company or role.',
+    different_approach: 'Write a completely different version with a new opening hook and different angle.',
+  }
+
+  const prompt = `You are an expert career coach. Improve this outreach email with these instructions: ${styleInstructions[style]}
+
+Current Email:
+Subject: ${currentEmail.subject}
+Body: ${currentEmail.body}
+
+Recruiter Info:
+- Name: ${recruiter.name || 'Hiring Manager'}
+- Company: ${recruiter.company || 'Unknown'}
+- Title: ${recruiter.job_title || ''}
+
+Your Profile:
+- Name: ${userProfile.full_name || 'Job Seeker'}
+- Skills: ${userProfile.skills || ''}
+- Target Role: ${userProfile.target_roles || ''}
+
+Return a JSON object with:
+1. "subject" - new subject line
+2. "body" - new email body
+3. "suggestions" - array of 3 tips to further improve the email
+4. "improvements" - brief explanation of what was improved
+
+Return ONLY valid JSON, no markdown.`
+
+  try {
+    const response = await fetch(GROQ_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: 'llama-3.1-70b-versatile',
+        messages: [
+          {
+            role: 'system',
+            content: 'You are an expert career coach. Always return valid JSON only.'
+          },
+          {
+            role: 'user',
+            content: prompt
+          }
+        ],
+        temperature: 0.8,
+        max_tokens: 700,
+      }),
+    })
+
+    if (!response.ok) {
+      const error = await response.json()
+      console.error('Groq API error:', error)
+      return { ...currentEmail, suggestions: ['Try being more specific about your skills', 'Add a compelling hook', 'Include a clear call to action'], error: null }
+    }
+
+    const data = await response.json()
+    const content = data.choices?.[0]?.message?.content
+
+    try {
+      let cleanContent = content.trim()
+      if (cleanContent.startsWith('```')) {
+        cleanContent = cleanContent.replace(/```json?\n?/g, '').replace(/```/g, '').trim()
+      }
+
+      const parsed = JSON.parse(cleanContent)
+      return {
+        subject: parsed.subject,
+        body: parsed.body,
+        suggestions: parsed.suggestions || [],
+        improvements: parsed.improvements || '',
+        error: null,
+      }
+    } catch (parseError) {
+      console.error('Failed to parse AI response:', content)
+      return { ...currentEmail, suggestions: ['Try a different opening', 'Be more concise', 'Add personal touch'], error: null }
+    }
+  } catch (err) {
+    console.error('AI regeneration error:', err)
+    return { ...currentEmail, suggestions: ['Network error - try again'], error: err.message }
+  }
+}
+
 export default {
   calculateLeadScore,
   getScoreColor,
   getScoreLabel,
   generatePersonalizedEmail,
   generateFollowUpEmail,
+  regenerateEmail,
   fillTemplateVariables,
   getBestSendTimes,
   suggestFollowUpDate,
