@@ -1,0 +1,243 @@
+/* JobHunt AI - Content Script Styles */
+
+/* ========== Color Variables ========== */
+:root {
+  --jobhunt-primary: #0a66c2;  /* LinkedIn blue - professional */
+  --jobhunt-primary-hover: #004182;
+  --jobhunt-success: #057642;  /* Green for applied */
+  --jobhunt-success-hover: #046136;
+  --jobhunt-saved: #5f3dc4;    /* Purple for saved */
+  --jobhunt-dark: #1a1a2e;
+  --jobhunt-white: #ffffff;
+}
+
+/* ========== Save Button (Inline) ========== */
+.jobhunt-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: var(--jobhunt-primary);
+  color: var(--jobhunt-white);
+  border: none;
+  border-radius: 24px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  box-shadow: 0 2px 8px rgba(10, 102, 194, 0.25);
+  margin-left: 8px;
+}
+
+.jobhunt-save-btn:hover {
+  background: var(--jobhunt-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(10, 102, 194, 0.35);
+}
+
+.jobhunt-save-btn:active {
+  transform: translateY(0);
+}
+
+.jobhunt-save-btn.saving {
+  background: #666;
+  color: #fff;
+  cursor: wait;
+  pointer-events: none;
+}
+
+.jobhunt-save-btn.saved {
+  background: var(--jobhunt-saved);
+  color: var(--jobhunt-white);
+  cursor: default;
+}
+
+.jobhunt-save-btn.saved:hover {
+  background: var(--jobhunt-saved);
+  transform: none;
+}
+
+.jobhunt-save-btn svg {
+  flex-shrink: 0;
+}
+
+.jobhunt-save-btn svg.spin {
+  animation: jobhunt-spin 1s linear infinite;
+}
+
+/* ========== Floating Button ========== */
+.jobhunt-floating-btn {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 56px;
+  height: 56px;
+  background: var(--jobhunt-primary);
+  color: var(--jobhunt-white);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(10, 102, 194, 0.4), 0 2px 4px rgba(0, 0, 0, 0.1);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 99999;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.jobhunt-floating-btn:hover {
+  background: var(--jobhunt-primary-hover);
+  transform: scale(1.08) translateY(-2px);
+  box-shadow: 0 8px 24px rgba(10, 102, 194, 0.5), 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.jobhunt-floating-btn:active {
+  transform: scale(1.02);
+}
+
+.jobhunt-floating-btn.saved {
+  background: var(--jobhunt-saved);
+  cursor: default;
+}
+
+.jobhunt-floating-btn.saved:hover {
+  transform: none;
+  background: var(--jobhunt-saved);
+}
+
+.jobhunt-floating-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Green color for Applied status */
+.jobhunt-floating-btn.applied,
+.jobhunt-save-btn.applied {
+  background: var(--jobhunt-success) !important;
+  color: var(--jobhunt-white) !important;
+}
+
+.jobhunt-floating-btn.applied:hover,
+.jobhunt-save-btn.applied:hover {
+  background: var(--jobhunt-success-hover) !important;
+}
+
+/* ========== Toast Notification ========== */
+.jobhunt-toast {
+  position: fixed;
+  bottom: 100px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  background: var(--jobhunt-dark);
+  color: #fff;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.2);
+  z-index: 100000;
+  animation: jobhunt-slideIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  max-width: 320px;
+}
+
+.jobhunt-toast.success {
+  border-left: 4px solid var(--jobhunt-success);
+}
+
+.jobhunt-toast.success svg {
+  color: var(--jobhunt-success);
+}
+
+.jobhunt-toast.error {
+  border-left: 4px solid #ef4444;
+}
+
+.jobhunt-toast.error svg {
+  color: #ef4444;
+}
+
+.jobhunt-toast.hiding {
+  animation: jobhunt-slideOut 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* ========== Badge/Counter (for popup) ========== */
+.jobhunt-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  background: #ef4444;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ========== Animations ========== */
+@keyframes jobhunt-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes jobhunt-slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(100px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes jobhunt-slideOut {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100px);
+  }
+}
+
+@keyframes jobhunt-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+/* ========== Responsive ========== */
+@media (max-width: 768px) {
+  .jobhunt-floating-btn {
+    width: 48px;
+    height: 48px;
+    bottom: 16px;
+    right: 16px;
+  }
+
+  .jobhunt-floating-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .jobhunt-toast {
+    right: 16px;
+    left: 16px;
+    bottom: 80px;
+  }
+}
