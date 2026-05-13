@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "JobHunt AI",
-  "version": "1.2.0",
-  "description": "Save jobs from LinkedIn, Indeed, and Glassdoor with one click.",
+  "version": "1.5.0",
+  "description": "Save jobs from LinkedIn, Indeed, Glassdoor, Freelancer, RemoteOK, We Work Remotely & more with one click.",
   "permissions": [
     "storage",
     "activeTab",
     "tabs",
-    "notifications"
+    "notifications",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.linkedin.com/*",
@@ -24,6 +25,20 @@
     "https://www.google.com.pk/maps/*",
     "https://www.google.co.in/maps/*",
     "https://www.google.co.uk/maps/*",
+    "https://www.upwork.com/*",
+    "https://upwork.com/*",
+    "https://www.fiverr.com/*",
+    "https://fiverr.com/*",
+    "https://www.freelancer.com/*",
+    "https://freelancer.com/*",
+    "https://*.freelancer.com/*",
+    "https://www.toptal.com/*",
+    "https://remoteok.com/*",
+    "https://www.remoteok.com/*",
+    "https://weworkremotely.com/*",
+    "https://www.weworkremotely.com/*",
+    "https://www.guru.com/*",
+    "https://guru.com/*",
     "http://localhost:*/*",
     "https://jobhunt-ai-eight.vercel.app/*"
   ],
@@ -104,6 +119,70 @@
         "https://jobhunt-ai-eight.vercel.app/*"
       ],
       "js": ["content/dashboard-sync.js"]
+    },
+    {
+      "matches": [
+        "https://www.upwork.com/jobs/*",
+        "https://www.upwork.com/freelance-jobs/*",
+        "https://www.upwork.com/nx/find-work/*",
+        "https://www.upwork.com/nx/jobs/*"
+      ],
+      "exclude_matches": [
+        "https://www.upwork.com/*/login*",
+        "https://www.upwork.com/ab/account-security/*"
+      ],
+      "js": ["content/upwork.js"],
+      "css": ["content/styles.css"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://www.fiverr.com/users/*/seller_dashboard/buyer_requests*",
+        "https://www.fiverr.com/users/*/buyer_requests*"
+      ],
+      "js": ["content/fiverr.js"],
+      "css": ["content/styles.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.freelancer.com/projects/*",
+        "https://freelancer.com/projects/*",
+        "https://www.freelancer.com/job/*",
+        "https://freelancer.com/job/*"
+      ],
+      "js": ["content/freelancer.js"],
+      "css": ["content/styles.css"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://remoteok.com/*",
+        "https://www.remoteok.com/*"
+      ],
+      "js": ["content/remoteok.js"],
+      "css": ["content/styles.css"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://weworkremotely.com/*",
+        "https://www.weworkremotely.com/*"
+      ],
+      "js": ["content/weworkremotely.js"],
+      "css": ["content/styles.css"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://www.guru.com/work/*",
+        "https://www.guru.com/job/*",
+        "https://guru.com/work/*",
+        "https://guru.com/job/*"
+      ],
+      "js": ["content/guru.js"],
+      "css": ["content/styles.css"],
+      "run_at": "document_end"
     }
   ]
 }

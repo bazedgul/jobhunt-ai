@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JobHunt AI</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Login View -->
+    <div id="loginView" class="view hidden">
+      <header class="header">
+        <div class="logo">
+          <span class="logo-text">JobHunt</span><span class="logo-accent">AI</span>
+        </div>
+      </header>
+
+      <div class="login-form">
+        <h2 class="login-title">Sign In</h2>
+        <p class="login-subtitle">Login to save and sync your jobs</p>
+
+        <form id="loginForm">
+          <div class="input-group">
+            <label>Email</label>
+            <input type="email" id="loginEmail" placeholder="you@example.com" required>
+          </div>
+          <div class="input-group">
+            <label>Password</label>
+            <input type="password" id="loginPassword" placeholder="Your password" required>
+          </div>
+          <div id="loginError" class="error-msg hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full" id="loginBtn">
+            Sign In
+          </button>
+        </form>
+
+        <p class="login-note">Contact admin for account access</p>
+      </div>
+    </div>
+
+    <!-- Main View (Logged In) -->
+    <div id="mainView" class="view hidden">
+      <!-- Header -->
+      <header class="header">
+        <div class="logo">
+          <span class="logo-text">JobHunt</span><span class="logo-accent">AI</span>
+        </div>
+        <div class="header-right">
+          <span class="badge" id="jobCount">0 jobs</span>
+          <button class="icon-btn" id="logoutBtn" title="Sign Out">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- User Info -->
+      <div class="user-info" id="userInfo">
+        <div class="user-avatar" id="userAvatar">U</div>
+        <div class="user-details">
+          <span class="user-email" id="userEmail">user@example.com</span>
+          <span class="user-role" id="userRole">User</span>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats">
+        <div class="stat-item">
+          <span class="stat-value" id="savedCount">0</span>
+          <span class="stat-label">Saved</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-value" id="appliedCount">0</span>
+          <span class="stat-label">Applied</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-value" id="interviewCount">0</span>
+          <span class="stat-label">Interviews</span>
+        </div>
+      </div>
+
+      <!-- Recent Jobs -->
+      <div class="section">
+        <div class="section-header">
+          <span>Recent Jobs</span>
+          <button class="text-btn" id="viewAllBtn">View All</button>
+        </div>
+        <div class="jobs-list" id="jobsList">
+          <div class="empty-state">
+            <span class="empty-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M22 12h-6l-2 3h-4l-2-3H2"/>
+                <path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+              </svg>
+            </span>
+            <p>No jobs saved yet</p>
+            <small>Visit LinkedIn, Indeed, or Glassdoor to save jobs</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="actions">
+        <button class="btn btn-primary" id="openDashboard">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <rect x="14" y="14" width="7" height="7" rx="1"/>
+          </svg>
+          Dashboard
+        </button>
+        <button class="btn btn-secondary" id="saveCurrentJob">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/>
+            <polyline points="7 3 7 8 15 8"/>
+          </svg>
+          Save Job
+        </button>
+      </div>
+
+      <!-- Quick Save Button -->
+      <button class="btn btn-quick-save" id="quickSaveBtn" title="Save job from any website">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="16"/>
+          <line x1="8" y1="12" x2="16" y2="12"/>
+        </svg>
+        Quick Save (Any Website)
+      </button>
+
+      <!-- Sync Button -->
+      <button class="btn btn-sync" id="syncBtn" title="Sync with Dashboard">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 2v6h-6"/>
+          <path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>
+          <path d="M3 22v-6h6"/>
+          <path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
+        </svg>
+        Sync
+      </button>
+
+      <!-- Footer -->
+      <footer class="footer">
+        <span>Works on </span>
+        <span class="platform">LinkedIn</span>
+        <span class="platform">Indeed</span>
+        <span class="platform">Glassdoor</span>
+        <span class="platform platform-plus">+ Any Site</span>
+      </footer>
+    </div>
+
+    <!-- Loading View -->
+    <div id="loadingView" class="view">
+      <div class="loading-spinner">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin">
+          <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+        </svg>
+        <p>Loading...</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="../config.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

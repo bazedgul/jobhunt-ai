@@ -221,6 +221,75 @@
   }
 }
 
+/* ========== Platform-Specific Styles ========== */
+
+/* Upwork - Green */
+.jobhunt-save-btn.upwork,
+.jobhunt-floating-btn.upwork {
+  --jobhunt-primary: #14a800;
+  --jobhunt-primary-hover: #108a00;
+  background: var(--jobhunt-primary);
+  box-shadow: 0 4px 16px rgba(20, 168, 0, 0.4);
+}
+
+.jobhunt-save-btn.upwork:hover,
+.jobhunt-floating-btn.upwork:hover {
+  background: var(--jobhunt-primary-hover);
+  box-shadow: 0 8px 24px rgba(20, 168, 0, 0.5);
+}
+
+.jobhunt-save-btn.upwork.saved,
+.jobhunt-floating-btn.upwork.saved {
+  background: var(--jobhunt-saved);
+}
+
+/* Fiverr - Green (different shade) */
+.jobhunt-save-btn.fiverr,
+.jobhunt-floating-btn.fiverr {
+  --jobhunt-primary: #1dbf73;
+  --jobhunt-primary-hover: #19a463;
+  background: var(--jobhunt-primary);
+  box-shadow: 0 4px 16px rgba(29, 191, 115, 0.4);
+}
+
+.jobhunt-save-btn.fiverr:hover,
+.jobhunt-floating-btn.fiverr:hover {
+  background: var(--jobhunt-primary-hover);
+  box-shadow: 0 8px 24px rgba(29, 191, 115, 0.5);
+}
+
+.jobhunt-save-btn.fiverr.saved,
+.jobhunt-floating-btn.fiverr.saved {
+  background: var(--jobhunt-saved);
+}
+
+/* Freelancer - Blue */
+.jobhunt-save-btn.freelancer,
+.jobhunt-floating-btn.freelancer {
+  --jobhunt-primary: #0096d7;
+  --jobhunt-primary-hover: #0080b8;
+  background: var(--jobhunt-primary);
+  box-shadow: 0 4px 16px rgba(0, 150, 215, 0.4);
+}
+
+/* Toptal - Blue/Purple */
+.jobhunt-save-btn.toptal,
+.jobhunt-floating-btn.toptal {
+  --jobhunt-primary: #204ecf;
+  --jobhunt-primary-hover: #1a3fa6;
+  background: var(--jobhunt-primary);
+  box-shadow: 0 4px 16px rgba(32, 78, 207, 0.4);
+}
+
+/* Platform Toast styles */
+.jobhunt-toast.upwork {
+  border-left-color: #14a800;
+}
+
+.jobhunt-toast.fiverr {
+  border-left-color: #1dbf73;
+}
+
 /* ========== Responsive ========== */
 @media (max-width: 768px) {
   .jobhunt-floating-btn {

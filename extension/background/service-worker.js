@@ -2,6 +2,9 @@
 
 console.log('JobHunt AI: Service worker started')
 
+// Import auto-scraper
+importScripts('auto-scraper.js')
+
 // Supabase Config (MUST match dashboard .env)
 const CONFIG = {
   SUPABASE_URL: 'https://xcyyyowmsyaljrywacra.supabase.co',
@@ -219,6 +222,59 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     saveIntentCompanyToSupabase(message.data)
       .then(result => sendResponse(result))
       .catch(e => sendResponse({ success: false, error: e.message }))
+    return true
+  }
+
+  // AUTO-SCRAPER COMMANDS
+  // Trigger manual auto-scrape
+  if (message.action === 'triggerAutoScrape') {
+    console.log('JobHunt AI: Manual auto-scrape triggered')
+    if (typeof autoScrapeJobs === 'function') {
+      autoScrapeJobs()
+        .then(jobs => sendResponse({ success: true, jobs }))
+        .catch(e => sendResponse({ success: false, error: e.message }))
+    } else {
+      sendResponse({ success: false, error: 'Auto-scraper not available' })
+    }
+    return true
+  }
+
+  // Update auto-scrape settings
+  if (message.action === 'updateAutoScrapeSettings') {
+    chrome.storage.local.set({
+      autoScrapeEnabled: message.enabled,
+      autoScrapeSkills: message.skills,
+      autoScrapeKeywords: message.keywords,
+      autoScrapeExclude: message.exclude,
+      autoScrapeMinScore: message.minScore
+    }, () => {
+      console.log('JobHunt AI: Auto-scrape settings updated')
+      sendResponse({ success: true })
+    })
+    return true
+  }
+
+  // Get auto-scrape settings
+  if (message.action === 'getAutoScrapeSettings') {
+    chrome.storage.local.get([
+      'autoScrapeEnabled',
+      'autoScrapeSkills',
+      'autoScrapeKeywords',
+      'autoScrapeExclude',
+      'autoScrapeMinScore',
+      'lastAutoScrape',
+      'lastAutoScrapeCount'
+    ], (result) => {
+      sendResponse({
+        enabled: result.autoScrapeEnabled !== false, // Default true
+        skills: result.autoScrapeSkills || ['javascript', 'react', 'node', 'python', 'typescript'],
+        keywords: result.autoScrapeKeywords || [],
+        exclude: result.autoScrapeExclude || [],
+        minScore: result.autoScrapeMinScore || 60,
+        lastScrape: result.lastAutoScrape,
+        lastCount: result.lastAutoScrapeCount
+      })
+    })
     return true
   }
 })
@@ -667,8 +723,22 @@ chrome.runtime.onInstalled.addListener((details) => {
   console.log('JobHunt AI extension installed/updated')
   ensureConfig()
   chrome.storage.local.set({
-    settings: { notifications: true }
+    settings: { notifications: true },
+    autoScrapeEnabled: true // Enable auto-scrape by default
   })
+
+  // Start auto-scraper
+  if (typeof scheduleAutoScrape === 'function') {
+    scheduleAutoScrape()
+    console.log('JobHunt AI: Auto-scraper scheduled')
+  }
+
+  // Run initial scrape after 10 seconds
+  setTimeout(() => {
+    if (typeof autoScrapeJobs === 'function') {
+      autoScrapeJobs()
+    }
+  }, 10000)
 })
 
 // Keep service worker alive
@@ -676,4 +746,19 @@ chrome.runtime.onStartup.addListener(() => {
   console.log('JobHunt AI: Service worker startup')
   ensureConfig()
   updateBadge()
+
+  // Start auto-scraper
+  if (typeof scheduleAutoScrape === 'function') {
+    scheduleAutoScrape()
+  }
+})
+
+// Listen for alarms (auto-scrape)
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === 'autoScrapeJobs') {
+    console.log('JobHunt AI: Auto-scrape alarm triggered')
+    if (typeof autoScrapeJobs === 'function') {
+      autoScrapeJobs()
+    }
+  }
 })

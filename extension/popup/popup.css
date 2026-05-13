@@ -5,8 +5,8 @@
 }
 
 body {
-  width: 340px;
-  min-height: 420px;
+  width: 380px;
+  min-height: 500px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   background: #0a0a0b;
   color: #ffffff;
@@ -29,15 +29,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
-  padding-bottom: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .logo {
@@ -55,16 +55,6 @@ body {
   margin-left: 1px;
 }
 
-.badge {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 500;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
 .icon-btn {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -80,6 +70,10 @@ body {
   color: #fff;
 }
 
+.icon-btn.syncing svg {
+  animation: spin 1s linear infinite;
+}
+
 /* User Info */
 .user-info {
   display: flex;
@@ -89,7 +83,7 @@ body {
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .user-avatar {
@@ -124,6 +118,90 @@ body {
   letter-spacing: 0.5px;
 }
 
+/* =====================================================
+   TABS NAVIGATION
+   ===================================================== */
+.tabs-nav {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+
+.tab-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #666;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.tab-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.tab-btn span:not(.tab-badge) {
+  font-size: 9px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.tab-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #888;
+}
+
+.tab-btn.active {
+  background: rgba(0, 245, 255, 0.1);
+  color: #00f5ff;
+}
+
+.tab-badge {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #888;
+  font-size: 8px;
+  font-weight: 600;
+  padding: 2px 5px;
+  border-radius: 6px;
+  min-width: 16px;
+  text-align: center;
+}
+
+.tab-badge.new {
+  background: linear-gradient(135deg, #00f5ff 0%, #a855f7 100%);
+  color: #000;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* Tab Content */
+.tab-content {
+  display: none;
+}
+
+.tab-content.active {
+  display: block;
+}
+
 /* Organization Selector */
 .org-selector {
   display: flex;
@@ -133,7 +211,7 @@ body {
   background: linear-gradient(135deg, rgba(168, 85, 247, 0.1) 0%, rgba(0, 245, 255, 0.05) 100%);
   border: 1px solid rgba(168, 85, 247, 0.2);
   border-radius: 10px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .org-label {
@@ -250,27 +328,27 @@ body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .stat-item {
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
-  padding: 12px 8px;
+  padding: 10px 8px;
   text-align: center;
 }
 
 .stat-value {
   display: block;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   color: #ffffff;
   margin-bottom: 2px;
 }
 
 .stat-label {
-  font-size: 10px;
+  font-size: 9px;
   color: #666;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -278,14 +356,14 @@ body {
 
 /* Section */
 .section {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   font-size: 11px;
   font-weight: 500;
   color: #666;
@@ -307,22 +385,22 @@ body {
   text-decoration: underline;
 }
 
-/* Jobs List */
-.jobs-list {
-  max-height: 140px;
+/* Items List (Jobs, Recruiters, etc.) */
+.items-list {
+  max-height: 150px;
   overflow-y: auto;
 }
 
-.jobs-list::-webkit-scrollbar {
+.items-list::-webkit-scrollbar {
   width: 3px;
 }
 
-.jobs-list::-webkit-scrollbar-thumb {
+.items-list::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.1);
   border-radius: 2px;
 }
 
-.job-item {
+.item-card {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -335,12 +413,12 @@ body {
   transition: all 0.15s ease;
 }
 
-.job-item:hover {
+.item-card:hover {
   background: rgba(255, 255, 255, 0.04);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-.job-logo {
+.item-logo {
   width: 32px;
   height: 32px;
   background: rgba(255, 255, 255, 0.05);
@@ -354,30 +432,237 @@ body {
   flex-shrink: 0;
 }
 
-.job-info {
+.item-logo.upwork {
+  background: rgba(20, 168, 0, 0.2);
+  color: #14a800;
+}
+
+.item-logo.fiverr {
+  background: rgba(29, 191, 115, 0.2);
+  color: #1dbf73;
+}
+
+.item-logo.linkedin {
+  background: rgba(10, 102, 194, 0.2);
+  color: #0a66c2;
+}
+
+.item-info {
   flex: 1;
   min-width: 0;
 }
 
-.job-title {
+.item-title {
   font-size: 12px;
   font-weight: 500;
   color: #fff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-bottom: 1px;
+  margin-bottom: 2px;
 }
 
-.job-company {
+.item-subtitle {
   font-size: 10px;
   color: #666;
 }
 
-.job-match {
-  font-size: 11px;
-  font-weight: 500;
+.item-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: rgba(34, 197, 94, 0.15);
   color: #22c55e;
+  min-width: 32px;
+  text-align: center;
+}
+
+.item-badge.score {
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+}
+
+.item-badge.hot {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+
+.item-badge.warm {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+}
+
+/* List Items (used for jobs, recruiters, companies, etc.) */
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.list-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.list-item:last-child {
+  margin-bottom: 0;
+}
+
+/* Logo variations */
+.item-logo.recruiter {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.2) 0%, rgba(0, 245, 255, 0.1) 100%);
+  color: #a855f7;
+}
+
+.item-logo.company {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(0, 245, 255, 0.1) 100%);
+  color: #22c55e;
+}
+
+.item-logo.platform {
+  background: rgba(255, 255, 255, 0.05);
+  color: #888;
+}
+
+.item-logo.platform.upwork {
+  background: rgba(20, 168, 0, 0.2);
+  color: #14a800;
+}
+
+.item-logo.platform.fiverr {
+  background: rgba(29, 191, 115, 0.2);
+  color: #1dbf73;
+}
+
+.item-logo.platform.freelancer {
+  background: rgba(0, 150, 215, 0.2);
+  color: #0096d7;
+}
+
+.item-logo.platform.toptal {
+  background: rgba(32, 78, 207, 0.2);
+  color: #204ecf;
+}
+
+/* Status badges */
+.item-status {
+  font-size: 9px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: capitalize;
+  flex-shrink: 0;
+}
+
+.item-status.saved {
+  background: rgba(107, 114, 128, 0.2);
+  color: #9ca3af;
+}
+
+.item-status.contacted {
+  background: rgba(59, 130, 246, 0.2);
+  color: #3b82f6;
+}
+
+.item-status.replied {
+  background: rgba(34, 197, 94, 0.2);
+  color: #22c55e;
+}
+
+.item-status.connected {
+  background: rgba(168, 85, 247, 0.2);
+  color: #a855f7;
+}
+
+/* Intent Score */
+.intent-score {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  min-width: 32px;
+  text-align: center;
+}
+
+.intent-score.high {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+}
+
+.intent-score.medium {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+}
+
+.intent-score.low {
+  background: rgba(107, 114, 128, 0.2);
+  color: #9ca3af;
+}
+
+/* Platform mini tags in list */
+.platform-mini {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 500;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #888;
+}
+
+.platform-mini.upwork {
+  background: rgba(20, 168, 0, 0.2);
+  color: #14a800;
+}
+
+.platform-mini.fiverr {
+  background: rgba(29, 191, 115, 0.2);
+  color: #1dbf73;
+}
+
+.platform-mini.freelancer {
+  background: rgba(0, 150, 215, 0.2);
+  color: #0096d7;
+}
+
+.platform-mini.toptal {
+  background: rgba(32, 78, 207, 0.2);
+  color: #204ecf;
+}
+
+.platform-mini.flexjobs {
+  background: rgba(0, 166, 80, 0.2);
+  color: #00a650;
+}
+
+.platform-mini.remoteok {
+  background: rgba(255, 99, 71, 0.2);
+  color: #ff6347;
+}
+
+.platform-mini.weworkremotely {
+  background: rgba(59, 130, 246, 0.2);
+  color: #3b82f6;
+}
+
+.item-logo.platform.remoteok {
+  background: rgba(255, 99, 71, 0.2);
+  color: #ff6347;
+}
+
+.item-logo.platform.weworkremotely {
+  background: rgba(59, 130, 246, 0.2);
+  color: #3b82f6;
 }
 
 .empty-state {
@@ -387,8 +672,8 @@ body {
 }
 
 .empty-icon {
-  font-size: 24px;
-  display: block;
+  display: flex;
+  justify-content: center;
   margin-bottom: 8px;
   opacity: 0.5;
 }
@@ -402,6 +687,40 @@ body {
 .empty-state small {
   font-size: 10px;
   color: #555;
+}
+
+/* Platform Agent Hero */
+.platform-agent-hero {
+  text-align: center;
+  padding: 16px;
+  background: linear-gradient(135deg, rgba(0, 245, 255, 0.05) 0%, rgba(168, 85, 247, 0.05) 100%);
+  border: 1px solid rgba(0, 245, 255, 0.15);
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.hero-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 8px;
+  background: linear-gradient(135deg, rgba(0, 245, 255, 0.2) 0%, rgba(168, 85, 247, 0.2) 100%);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #00f5ff;
+}
+
+.platform-agent-hero h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 4px;
+}
+
+.platform-agent-hero p {
+  font-size: 11px;
+  color: #888;
 }
 
 /* Actions */
@@ -440,6 +759,15 @@ body {
   background: #f0f0f0;
 }
 
+.btn-gradient {
+  background: linear-gradient(135deg, #00f5ff 0%, #a855f7 100%);
+  color: #000;
+}
+
+.btn-gradient:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
 .btn-secondary {
   background: rgba(255, 255, 255, 0.05);
   color: #fff;
@@ -454,53 +782,87 @@ body {
   width: 100%;
 }
 
-.btn-sync {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  background: linear-gradient(135deg, rgba(0, 245, 255, 0.1) 0%, rgba(168, 85, 247, 0.1) 100%);
-  border: 1px solid rgba(0, 245, 255, 0.3);
-  border-radius: 8px;
-  color: #00f5ff;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-sync:hover {
-  background: linear-gradient(135deg, rgba(0, 245, 255, 0.2) 0%, rgba(168, 85, 247, 0.2) 100%);
-  border-color: rgba(0, 245, 255, 0.5);
-}
-
-.btn-sync:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-sync.syncing svg {
-  animation: spin 1s linear infinite;
-}
-
-/* Footer */
-.footer {
+/* Platforms Footer */
+.platforms-footer {
   text-align: center;
   font-size: 10px;
   color: #444;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.04);
 }
 
-.platform {
+.platform-tag {
+  display: inline-block;
   background: rgba(255, 255, 255, 0.05);
   padding: 2px 6px;
   border-radius: 4px;
   margin: 0 2px;
   color: #666;
+  font-size: 9px;
+}
+
+.platform-tag.linkedin {
+  background: rgba(10, 102, 194, 0.15);
+  color: #0a66c2;
+}
+
+.platform-tag.indeed {
+  background: rgba(0, 58, 153, 0.15);
+  color: #2164f3;
+}
+
+.platform-tag.glassdoor {
+  background: rgba(12, 170, 65, 0.15);
+  color: #0caa41;
+}
+
+.platform-tag.upwork {
+  background: rgba(20, 168, 0, 0.15);
+  color: #14a800;
+}
+
+.platform-tag.fiverr {
+  background: rgba(29, 191, 115, 0.15);
+  color: #1dbf73;
+}
+
+.platform-tag.maps {
+  background: rgba(66, 133, 244, 0.15);
+  color: #4285f4;
+}
+
+.platform-tag.more {
+  background: linear-gradient(135deg, rgba(0, 245, 255, 0.15) 0%, rgba(168, 85, 247, 0.15) 100%);
+  color: #00f5ff;
+}
+
+.platform-tag.freelancer {
+  background: rgba(0, 150, 215, 0.15);
+  color: #0096d7;
+}
+
+.platform-tag.flexjobs {
+  background: rgba(0, 166, 80, 0.15);
+  color: #00a650;
+}
+
+.platform-tag.remoteok {
+  background: rgba(255, 99, 71, 0.15);
+  color: #ff6347;
+}
+
+.platform-tag.wwr {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+}
+
+/* Platforms footer wrap for smaller tags */
+.platforms-footer-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
 }
 
 /* Loading */
@@ -526,4 +888,22 @@ body {
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+/* Scrollbar for the whole popup */
+::-webkit-scrollbar {
+  width: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
