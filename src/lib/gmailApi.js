@@ -878,6 +878,149 @@ function createMimeMessage(to, subject, body, from = '') {
 }
 
 /**
+ * Create a MIME message with attachment for Gmail API
+ * @param {string} to - Recipient email
+ * @param {string} subject - Email subject
+ * @param {string} body - Email body (plain text)
+ * @param {Object} attachment - Attachment object { name, mimeType, data (base64) }
+ * @param {string} from - Sender email (optional)
+ * @returns {string} - Base64 encoded MIME message
+ */
+function createMimeMessageWithAttachment(to, subject, body, attachment, from = '') {
+  const boundary = '----=_Part_' + Date.now().toString(36)
+
+  const mimeMessage = [
+    `From: ${from}`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: 7bit',
+    '',
+    body,
+    '',
+    `--${boundary}`,
+    `Content-Type: ${attachment.mimeType}; name="${attachment.name}"`,
+    'Content-Transfer-Encoding: base64',
+    `Content-Disposition: attachment; filename="${attachment.name}"`,
+    '',
+    attachment.data,
+    '',
+    `--${boundary}--`,
+  ].join('\r\n')
+
+  // Base64 encode for Gmail API (URL-safe base64)
+  const encodedMessage = btoa(unescape(encodeURIComponent(mimeMessage)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+
+  return encodedMessage
+}
+
+/**
+ * Send email with optional attachment
+ * @param {string} accessToken - Gmail access token
+ * @param {Object} emailData - Email data with optional attachment
+ * @returns {Promise<Object>} - { success, messageId, error }
+ */
+export async function sendEmailWithAttachment(accessToken, emailData) {
+  const { to, subject, body, from = '', attachment = null } = emailData
+
+  if (!to || !subject || !body) {
+    return { success: false, error: 'Missing required fields: to, subject, body' }
+  }
+
+  try {
+    // Create MIME message (with or without attachment)
+    let rawMessage
+    if (attachment && attachment.data) {
+      rawMessage = createMimeMessageWithAttachment(to, subject, body, attachment, from)
+    } else {
+      rawMessage = createMimeMessage(to, subject, body, from)
+    }
+
+    // Send via Gmail API
+    const response = await fetch(`${GMAIL_API_BASE}/users/me/messages/send`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        raw: rawMessage,
+      }),
+    })
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      console.error('Gmail send error:', errorData)
+
+      if (response.status === 401) {
+        return { success: false, error: 'Gmail access expired. Please reconnect Gmail.' }
+      }
+      if (response.status === 403) {
+        return { success: false, error: 'Gmail send permission not granted. Please reconnect with send permissions.' }
+      }
+
+      return {
+        success: false,
+        error: errorData.error?.message || `Failed to send email (${response.status})`,
+      }
+    }
+
+    const result = await response.json()
+
+    return {
+      success: true,
+      messageId: result.id,
+      threadId: result.threadId,
+    }
+  } catch (error) {
+    console.error('Send email error:', error)
+    return {
+      success: false,
+      error: error.message || 'Failed to send email',
+    }
+  }
+}
+
+/**
+ * Fetch file and convert to base64 for attachment
+ * @param {string} url - File URL
+ * @returns {Promise<Object>} - { data, mimeType, error }
+ */
+export async function fetchFileAsBase64(url) {
+  try {
+    const response = await fetch(url)
+    if (!response.ok) {
+      throw new Error('Failed to fetch file')
+    }
+
+    const blob = await response.blob()
+    const mimeType = blob.type || 'application/pdf'
+
+    return new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onloadend = () => {
+        // Remove the data URL prefix to get pure base64
+        const base64 = reader.result.split(',')[1]
+        resolve({ data: base64, mimeType, error: null })
+      }
+      reader.onerror = () => {
+        resolve({ data: null, mimeType: null, error: 'Failed to read file' })
+      }
+      reader.readAsDataURL(blob)
+    })
+  } catch (error) {
+    return { data: null, mimeType: null, error: error.message }
+  }
+}
+
+/**
  * Send an email via Gmail API
  * @param {string} accessToken - Gmail access token
  * @param {Object} emailData - Email data
@@ -1002,7 +1145,9 @@ export default {
 
   // Send Email
   sendEmail,
+  sendEmailWithAttachment,
   sendAndTrackEmail,
+  fetchFileAsBase64,
 
   // Parsing
   parseEmailHeaders,
