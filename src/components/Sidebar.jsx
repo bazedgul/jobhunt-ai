@@ -262,6 +262,7 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
     freelancing: false,
     intentPrediction: false,
     freelancePlatformAgent: false,
+    mapDiscovery: false,
   })
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showModeMenu, setShowModeMenu] = useState(false)
@@ -413,6 +414,16 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/>
         <path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/>
+      </svg>
+    )},
+  ]
+
+  // Map Discovery sub-items (Admin Only)
+  const mapDiscoveryItems = [
+    { id: 'mapDiscovery', label: 'Business Discovery', icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/>
+        <circle cx="12" cy="10" r="3"/>
       </svg>
     )},
   ]
@@ -759,9 +770,10 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
           </MenuSection>
         )}
 
-        {/* Freelance Platform Agent Section */}
-        <MenuSection
-          title="Platform Agent"
+        {/* Freelance Platform Agent Section (Admin Only) */}
+        {isSuperAdmin && (
+          <MenuSection
+            title="Platform Agent"
             icon={
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/>
@@ -784,6 +796,35 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
               />
             ))}
           </MenuSection>
+        )}
+
+        {/* Map Discovery Section (Admin Only) */}
+        {isSuperAdmin && (
+          <MenuSection
+            title="Map Discovery"
+            icon={
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+            }
+            isOpen={openSections.mapDiscovery}
+            onToggle={() => toggleSection('mapDiscovery')}
+            activeTab={activeTab}
+            isDark={isDark}
+            badge="AI"
+          >
+            {mapDiscoveryItems.map(item => (
+              <SubMenuItem
+                key={item.id}
+                {...item}
+                isActive={activeTab === item.id}
+                onClick={setActiveTab}
+                isDark={isDark}
+              />
+            ))}
+          </MenuSection>
+        )}
 
         {/* Organizations */}
         <MenuItem
