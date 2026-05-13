@@ -12,6 +12,8 @@ import { OrganizationProvider, useOrganization } from './context/OrganizationCon
 import { GmailProvider } from './context/GmailContext'
 import { FreelancingProvider } from './context/FreelancingContext'
 import { OutreachProvider } from './context/OutreachContext'
+import { IntentPredictionProvider } from './context/IntentPredictionContext'
+import { FreelancePlatformProvider } from './context/FreelancePlatformContext'
 
 // Hooks
 import { useJobs, useModals, useComparison } from './hooks'
@@ -55,6 +57,13 @@ import {
   InterviewMobilePage,
   RecruiterOutreachPage,
 } from './pages'
+import { lazy, Suspense } from 'react'
+
+// Lazy load heavy pages for faster initial load
+const IntentPredictionPage = lazy(() => import('./pages/IntentPredictionPage'))
+const IntentWatchlistPage = lazy(() => import('./pages/IntentWatchlistPage'))
+const AIOutreachPage = lazy(() => import('./pages/AIOutreachPage'))
+const FreelancePlatformPage = lazy(() => import('./pages/FreelancePlatformPage'))
 
 // Auth Components
 import AuthPage from './components/AuthPage'
@@ -68,6 +77,20 @@ import VersionUpdateModal from './components/VersionUpdateModal'
 
 // Lib
 import { supabase, isSupabaseConfigured } from './lib/supabase'
+
+// ============================================
+// Page Loader for Lazy Components
+// ============================================
+function PageLoader() {
+  return (
+    <div className="flex items-center justify-center h-64">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-8 h-8 border-3 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+        <span className="text-sm text-gray-400">Loading...</span>
+      </div>
+    </div>
+  )
+}
 
 // ============================================
 // App Content Component
@@ -210,6 +233,10 @@ function AppContent() {
       freelancingTemplates: 'Email Templates',
       freelancingAnalytics: 'Freelancing Analytics',
       recruiterOutreach: 'Recruiter Outreach',
+      intentPrediction: 'Client Intent Prediction',
+      intentWatchlist: 'Intent Watchlist',
+      aiOutreach: 'AI Outreach Agent',
+      freelancePlatformAgent: 'Freelance Platform Agent',
     }
     return titles[activeTab] || 'Dashboard'
   }
@@ -456,6 +483,38 @@ function AppContent() {
             {/* Recruiter Outreach Page */}
             {activeTab === 'recruiterOutreach' && <RecruiterOutreachPage />}
 
+            {/* Intent Prediction Pages (Admin Only) - Lazy Loaded */}
+            {activeTab === 'intentPrediction' && (
+              <ProtectedRoute requireAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <IntentPredictionPage setActiveTab={setActiveTab} />
+                </Suspense>
+              </ProtectedRoute>
+            )}
+
+            {activeTab === 'intentWatchlist' && (
+              <ProtectedRoute requireAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <IntentWatchlistPage setActiveTab={setActiveTab} />
+                </Suspense>
+              </ProtectedRoute>
+            )}
+
+            {activeTab === 'aiOutreach' && (
+              <ProtectedRoute requireAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <AIOutreachPage setActiveTab={setActiveTab} />
+                </Suspense>
+              </ProtectedRoute>
+            )}
+
+            {/* Freelance Platform Agent Page - Lazy Loaded */}
+            {activeTab === 'freelancePlatformAgent' && (
+              <Suspense fallback={<PageLoader />}>
+                <FreelancePlatformPage setActiveTab={setActiveTab} />
+              </Suspense>
+            )}
+
             {/* Invite Accept Page - shown when there's an invite token */}
             {inviteToken && (
               <AcceptInvitePage
@@ -636,9 +695,11 @@ function App() {
                 <GmailProvider>
                   <FreelancingProvider>
                     <OutreachProvider>
-                      <ToastProvider>
-                        <NotificationProvider>
-                          <AuthWrapper />
+                      <IntentPredictionProvider>
+                        <FreelancePlatformProvider>
+                          <ToastProvider>
+                            <NotificationProvider>
+                              <AuthWrapper />
                           <Toaster
                             position="top-right"
                             toastOptions={{
@@ -663,8 +724,10 @@ function App() {
                               },
                             }}
                           />
-                        </NotificationProvider>
-                      </ToastProvider>
+                              </NotificationProvider>
+                            </ToastProvider>
+                          </FreelancePlatformProvider>
+                        </IntentPredictionProvider>
                     </OutreachProvider>
                   </FreelancingProvider>
                 </GmailProvider>
