@@ -15,7 +15,7 @@ import { analyzeClientBusiness, generateOutreachEmail, getSenderProfile } from '
 import { supabase } from '../supabase'
 
 // Default settings
-const DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS = {
   // Location
   locationString: '',
   radiusKm: 10,
