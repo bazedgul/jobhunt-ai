@@ -2,6 +2,7 @@
  * Universal AI Client
  * Routes requests to the correct provider based on settings
  * Production-ready with timeouts and error handling
+ * Supports multiple API keys with auto-rotation on rate limit
  */
 
 import {
@@ -156,6 +157,11 @@ const callProvider = async (provider, apiKey, options) => {
     return callGemini(provider, apiKey, options)
   }
 
+  // Handle Cohere separately (different API format)
+  if (provider.isCohere) {
+    return callCohere(provider, apiKey, options)
+  }
+
   const headers = {
     'Content-Type': 'application/json',
     'Authorization': `Bearer ${apiKey}`,
@@ -250,6 +256,74 @@ const callGemini = async (provider, apiKey, options) => {
     content,
     parsed: jsonMode ? JSON.parse(content) : null,
     usage: data.usageMetadata,
+    model: provider.model,
+  }
+}
+
+/**
+ * Call Cohere API (different format)
+ */
+const callCohere = async (provider, apiKey, options) => {
+  const { messages, jsonMode, temperature, maxTokens } = options
+
+  // Convert messages to Cohere format
+  const chatHistory = []
+  let userMessage = ''
+
+  for (const msg of messages) {
+    if (msg.role === 'system') {
+      // Cohere uses preamble for system messages
+      continue
+    } else if (msg.role === 'user') {
+      userMessage = msg.content
+    } else if (msg.role === 'assistant') {
+      chatHistory.push({
+        role: 'CHATBOT',
+        message: msg.content,
+      })
+    }
+  }
+
+  // Get system message for preamble
+  const systemMsg = messages.find(m => m.role === 'system')
+
+  const body = {
+    model: provider.model,
+    message: userMessage,
+    chat_history: chatHistory,
+    temperature,
+    max_tokens: maxTokens,
+  }
+
+  if (systemMsg) {
+    body.preamble = systemMsg.content
+  }
+
+  const response = await fetchWithTimeout(provider.url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  }, AI_TIMEOUT)
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    throw new Error(error.message || `Cohere API error: ${response.status}`)
+  }
+
+  const data = await response.json()
+  const content = data.text
+
+  if (!content) {
+    throw new Error('No content in Cohere response')
+  }
+
+  return {
+    content,
+    parsed: jsonMode ? JSON.parse(content) : null,
+    usage: data.meta?.tokens,
     model: provider.model,
   }
 }

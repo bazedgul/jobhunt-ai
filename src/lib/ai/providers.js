@@ -19,6 +19,21 @@ export const AI_PROVIDERS = {
       maxTokens: 8192,
     },
   },
+  together: {
+    id: 'together',
+    name: 'Together AI',
+    model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    url: 'https://api.together.xyz/v1/chat/completions',
+    keyEnv: 'VITE_TOGETHER_API_KEY',
+    description: '$25 free credits, Llama 3.3 70B',
+    tier: 'free',
+    rateLimit: '$25 free credits',
+    features: {
+      jsonMode: true,
+      streaming: true,
+      maxTokens: 8192,
+    },
+  },
   gemini: {
     id: 'gemini',
     name: 'Google Gemini',
@@ -33,7 +48,6 @@ export const AI_PROVIDERS = {
       streaming: true,
       maxTokens: 8192,
     },
-    // Gemini uses different API format
     isGemini: true,
   },
   openrouter: {
@@ -55,10 +69,27 @@ export const AI_PROVIDERS = {
       'X-Title': 'JobHunt AI',
     },
   },
+  cohere: {
+    id: 'cohere',
+    name: 'Cohere',
+    model: 'command-r-plus',
+    url: 'https://api.cohere.ai/v1/chat',
+    keyEnv: 'VITE_COHERE_API_KEY',
+    description: '5000 calls/month free',
+    tier: 'free',
+    rateLimit: '5000 calls/month',
+    features: {
+      jsonMode: false,
+      streaming: true,
+      maxTokens: 4096,
+    },
+    isCohere: true,
+  },
 }
 
 // Default provider order (fallback chain)
-export const PROVIDER_PRIORITY = ['openrouter', 'groq', 'gemini']
+// Groq (fast) → Together ($25 free) → Gemini → OpenRouter → Cohere
+export const PROVIDER_PRIORITY = ['groq', 'together', 'gemini', 'openrouter', 'cohere']
 
 // Feature-specific default providers
 export const FEATURE_PROVIDERS = {
@@ -137,15 +168,19 @@ export const getAllProviderApiKeys = (providerId) => {
   if (envKey3) keys.push(envKey3)
 
   // Check localStorage for user-provided keys (can be array)
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
-  const storedKey = storedKeys[providerId]
+  try {
+    const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+    const storedKey = storedKeys[providerId]
 
-  if (storedKey) {
-    if (Array.isArray(storedKey)) {
-      keys.push(...storedKey)
-    } else {
-      keys.push(storedKey)
+    if (storedKey) {
+      if (Array.isArray(storedKey)) {
+        keys.push(...storedKey)
+      } else {
+        keys.push(storedKey)
+      }
     }
+  } catch (e) {
+    // Ignore localStorage errors
   }
 
   // Remove duplicates
@@ -175,16 +210,24 @@ export const getProviderKeyCount = (providerId) => {
 
 // Save API key to localStorage
 export const saveProviderApiKey = (providerId, apiKey) => {
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
-  storedKeys[providerId] = apiKey
-  localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  try {
+    const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+    storedKeys[providerId] = apiKey
+    localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  } catch (e) {
+    console.error('Error saving API key:', e)
+  }
 }
 
 // Remove API key from localStorage
 export const removeProviderApiKey = (providerId) => {
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
-  delete storedKeys[providerId]
-  localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  try {
+    const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+    delete storedKeys[providerId]
+    localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  } catch (e) {
+    // Ignore
+  }
 }
 
 // Check if provider has valid API key

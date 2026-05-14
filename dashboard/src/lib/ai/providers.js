@@ -19,6 +19,21 @@ export const AI_PROVIDERS = {
       maxTokens: 8192,
     },
   },
+  together: {
+    id: 'together',
+    name: 'Together AI',
+    model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    url: 'https://api.together.xyz/v1/chat/completions',
+    keyEnv: 'VITE_TOGETHER_API_KEY',
+    description: '$25 free credits, Llama 3.3 70B',
+    tier: 'free',
+    rateLimit: '$25 free credits',
+    features: {
+      jsonMode: true,
+      streaming: true,
+      maxTokens: 8192,
+    },
+  },
   gemini: {
     id: 'gemini',
     name: 'Google Gemini',
@@ -33,7 +48,6 @@ export const AI_PROVIDERS = {
       streaming: true,
       maxTokens: 8192,
     },
-    // Gemini uses different API format
     isGemini: true,
   },
   openrouter: {
@@ -55,10 +69,27 @@ export const AI_PROVIDERS = {
       'X-Title': 'JobHunt AI',
     },
   },
+  cohere: {
+    id: 'cohere',
+    name: 'Cohere',
+    model: 'command-r-plus',
+    url: 'https://api.cohere.ai/v1/chat',
+    keyEnv: 'VITE_COHERE_API_KEY',
+    description: '5000 calls/month free',
+    tier: 'free',
+    rateLimit: '5000 calls/month',
+    features: {
+      jsonMode: false,
+      streaming: true,
+      maxTokens: 4096,
+    },
+    isCohere: true,
+  },
 }
 
 // Default provider order (fallback chain)
-export const PROVIDER_PRIORITY = ['groq', 'openrouter', 'gemini']
+// Groq (fast) → Together ($25 free) → Gemini → OpenRouter → Cohere
+export const PROVIDER_PRIORITY = ['groq', 'together', 'gemini', 'openrouter', 'cohere']
 
 // Feature-specific default providers
 export const FEATURE_PROVIDERS = {
