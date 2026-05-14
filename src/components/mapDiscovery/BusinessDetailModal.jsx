@@ -280,7 +280,7 @@ export default function BusinessDetailModal({
             {pitchStatus !== PITCH_STATUS.SENT && (
               <button
                 onClick={handleGeneratePitch}
-                disabled={isGenerating || !analysis.whats_missing}
+                disabled={isGenerating}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium ${
                   isDark
                     ? 'bg-purple-600 hover:bg-purple-700 text-white'

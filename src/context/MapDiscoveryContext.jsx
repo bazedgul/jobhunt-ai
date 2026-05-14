@@ -211,7 +211,7 @@ export const MapDiscoveryProvider = ({ children }) => {
   }, [settings, user, loadData])
 
   // =====================================================
-  // FULL AUTO DISCOVERY
+  // FULL AUTO DISCOVERY (Runs in Background)
   // =====================================================
 
   const startAutoDiscovery = useCallback(async (customSettings = {}) => {
@@ -228,15 +228,24 @@ export const MapDiscoveryProvider = ({ children }) => {
     const mergedSettings = { ...settings, ...customSettings }
 
     setStatus(DISCOVERY_STATUS.SEARCHING)
-    toast.loading('Starting auto-discovery...', { id: 'discovery' })
 
-    const result = await runAutoDiscovery(user.id, mergedSettings, {
+    // Show initial toast - user can continue working
+    toast.success('🔍 Auto-Discovery started! Running in background...', {
+      id: 'discovery-start',
+      duration: 3000,
+    })
+
+    // Run discovery asynchronously (non-blocking)
+    runAutoDiscovery(user.id, mergedSettings, {
       onProgress: (progressData) => {
         setProgress(progressData)
         setStatus(progressData.phase === 'completed' ? DISCOVERY_STATUS.COMPLETED : progressData.phase)
       },
+      onBusinessFound: (data) => {
+        // Silent update - no toast for each business
+      },
       onBusinessAnalyzed: (data) => {
-        // Update local state
+        // Update local state silently
         setDiscoveredBusinesses(prev => {
           const exists = prev.find(b => b.source_place_id === data.business.source_place_id)
           if (exists) return prev
@@ -244,27 +253,49 @@ export const MapDiscoveryProvider = ({ children }) => {
         })
       },
       onPitchGenerated: (data) => {
-        toast.success(`Pitch generated for ${data.business.business_name}`)
+        // Silent - will notify at the end
       },
       onError: (error) => {
-        toast.error(`Error: ${error.error}`, { id: 'discovery' })
+        toast.error(`Discovery Error: ${error.error}`)
+        setStatus(DISCOVERY_STATUS.IDLE)
       },
       onComplete: (results) => {
+        // Final notification with summary
+        setStatus(DISCOVERY_STATUS.COMPLETED)
+
+        // Browser notification if supported
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('🎯 Discovery Complete!', {
+            body: `Found ${results.businessesFound} businesses, ${results.businessesQualified} qualified, ${results.pitchesGenerated} pitches ready`,
+            icon: '/favicon.ico',
+          })
+        }
+
+        // Toast notification
         toast.success(
-          `Discovery complete! Found ${results.businessesFound}, Qualified ${results.businessesQualified}, Pitches ${results.pitchesGenerated}`,
-          { id: 'discovery', duration: 5000 }
+          `🎉 Discovery Complete!\n📍 Found: ${results.businessesFound}\n✅ Qualified: ${results.businessesQualified}\n📧 Pitches: ${results.pitchesGenerated}`,
+          { duration: 8000 }
         )
+
         loadData() // Refresh data
       },
+    }).then(result => {
+      if (result.success) {
+        setDiscoveryControl(result.control)
+        setCurrentRun(result.results)
+      }
     })
 
-    if (result.success) {
-      setDiscoveryControl(result.control)
-      setCurrentRun(result.results)
-    }
-
-    return result
+    // Return immediately so user can continue working
+    return { success: true, message: 'Discovery started in background' }
   }, [user, settings, loadData])
+
+  // Request notification permission on mount
+  useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission()
+    }
+  }, [])
 
   // =====================================================
   // DISCOVERY CONTROLS

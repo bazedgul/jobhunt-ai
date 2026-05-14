@@ -152,7 +152,11 @@ export default function MapDiscoveryPanel() {
     }
 
     try {
-      // Create client data for FreelancingContext
+      // Get what's missing info
+      const whatsMissing = business.whats_missing || business.ai_analysis?.whats_missing || []
+      const missingList = whatsMissing.map(item => `- ${item.item || item}`).join('\n')
+
+      // Create client data for FreelancingContext (only standard columns)
       const clientData = {
         company_name: business.business_name,
         industry: business.category || 'Other',
@@ -162,44 +166,28 @@ export default function MapDiscoveryPanel() {
         email: business.email || '',
         source: 'map_discovery', // Important: identifies as Map Discovery lead
         status: 'contacted', // Start in contacted stage since pitch is ready
-        estimated_value: business.suggested_budget?.total_max || 0,
-        notes: `
-**Source:** Map Discovery (AI)
-**Opportunity Score:** ${business.opportunity_score}/100
-**Category:** ${business.category}
+        estimated_value: business.suggested_budget?.total_max || business.ai_analysis?.suggested_budget?.total_max || 0,
+        notes: `[Map Discovery Lead - Score: ${business.opportunity_score || 0}/100]
 
-**Generated Pitch:**
+📧 PITCH:
 Subject: ${pitch.subject}
 
 ${pitch.body}
 
-**What's Missing:**
-${(business.whats_missing || []).map(item => `- ${item.item || item}`).join('\n')}
-        `.trim(),
+❌ What's Missing:
+${missingList || 'N/A'}
+
+📍 Source: ${business.source || 'geoapify'}
+⭐ Rating: ${business.rating || 'N/A'} (${business.review_count || 0} reviews)`,
         tags: ['map_discovery', business.category?.toLowerCase()].filter(Boolean),
-        ai_analysis: {
-          opportunity_score: business.opportunity_score,
-          whats_missing: business.whats_missing,
-          whats_broken: business.whats_broken,
-          opportunities: business.opportunities,
-          suggested_budget: business.suggested_budget,
-          pitch: pitch,
-        },
-        // Store original Map Discovery data
-        map_discovery_data: {
-          source_place_id: business.source_place_id,
-          rating: business.rating,
-          review_count: business.review_count,
-          latitude: business.latitude,
-          longitude: business.longitude,
-        },
       }
 
       // Add to Freelancing Pipeline
       const result = await addClient(clientData)
 
       if (result.error) {
-        toast.error('Failed to add to pipeline')
+        console.error('Add client error:', result.error)
+        toast.error('Failed to add client')
         return { success: false, error: result.error }
       }
 
@@ -356,13 +344,19 @@ ${(business.whats_missing || []).map(item => `- ${item.item || item}`).join('\n'
             </div>
           </div>
 
-          {/* Progress */}
+          {/* Progress - Background Running Indicator */}
           {isRunning && (
-            <div className="mt-4">
+            <div className={`mt-4 p-3 rounded-lg ${isDark ? 'bg-purple-500/10 border border-purple-500/30' : 'bg-purple-50 border border-purple-200'}`}>
               <div className="flex items-center justify-between mb-2">
-                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                  {progress.message}
-                </span>
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
+                  <span className={`text-sm font-medium ${isDark ? 'text-purple-300' : 'text-purple-700'}`}>
+                    Running in Background
+                  </span>
+                  <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                    - {progress.message}
+                  </span>
+                </div>
                 <div className="flex items-center gap-2">
                   {isPaused ? (
                     <button onClick={resumeDiscovery} className="p-1.5 rounded-lg bg-green-500/20 text-green-500 hover:bg-green-500/30">
@@ -380,12 +374,15 @@ ${(business.whats_missing || []).map(item => `- ${item.item || item}`).join('\n'
               </div>
               <div className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
                 <motion.div
-                  className="h-full bg-gradient-to-r from-blue-500 to-purple-500"
+                  className="h-full bg-gradient-to-r from-purple-500 to-pink-500"
                   initial={{ width: 0 }}
                   animate={{ width: `${progress.progress}%` }}
                   transition={{ duration: 0.3 }}
                 />
               </div>
+              <p className={`text-xs mt-2 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
+                💡 You can continue working. You'll be notified when discovery is complete.
+              </p>
             </div>
           )}
         </div>

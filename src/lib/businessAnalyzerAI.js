@@ -621,10 +621,23 @@ Respond in valid JSON format.`
       maxTokens: 1500,
     })
 
+    // Build signature block
+    const signatureBlock = buildSignatureBlock(sender)
+
+    // Ensure email body has signature - append if not present
+    let finalBody = email.body || ''
+    const hasSignature = finalBody.toLowerCase().includes('regards') ||
+                         finalBody.toLowerCase().includes(sender.name.toLowerCase())
+
+    if (!hasSignature) {
+      finalBody = finalBody.trim() + '\n\n' + signatureBlock
+    }
+
     return {
       success: true,
       data: {
         ...email,
+        body: finalBody,
         detected_language: language,
         detected_country: country
       }
@@ -636,6 +649,35 @@ Respond in valid JSON format.`
       error: error.message
     }
   }
+}
+
+/**
+ * Build a professional signature block
+ */
+const buildSignatureBlock = (sender) => {
+  const lines = ['Best Regards,', sender.name]
+
+  if (sender.role) {
+    lines.push(sender.role)
+  }
+
+  if (sender.email) {
+    lines.push(`📧 ${sender.email}`)
+  }
+
+  if (sender.phone || sender.whatsapp) {
+    lines.push(`📱 ${sender.whatsapp || sender.phone} (WhatsApp)`)
+  }
+
+  if (sender.portfolio) {
+    lines.push(`🌐 ${sender.portfolio}`)
+  }
+
+  if (sender.linkedin) {
+    lines.push(`💼 ${sender.linkedin}`)
+  }
+
+  return lines.join('\n')
 }
 
 /**
