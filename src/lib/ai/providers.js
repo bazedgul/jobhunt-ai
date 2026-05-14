@@ -85,11 +85,41 @@ export const AI_PROVIDERS = {
     },
     isCohere: true,
   },
+  kimi: {
+    id: 'kimi',
+    name: 'Kimi (Moonshot)',
+    model: 'moonshot-v1-8k',
+    url: 'https://api.moonshot.cn/v1/chat/completions',
+    keyEnv: 'VITE_KIMI_API_KEY',
+    description: 'Chinese AI, OpenAI-compatible',
+    tier: 'free',
+    rateLimit: 'Free tier available',
+    features: {
+      jsonMode: true,
+      streaming: true,
+      maxTokens: 8192,
+    },
+  },
+  glm: {
+    id: 'glm',
+    name: 'GLM (Zhipu)',
+    model: 'glm-4-flash',
+    url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+    keyEnv: 'VITE_GLM_API_KEY',
+    description: 'Chinese AI, GLM-4 Flash free',
+    tier: 'free',
+    rateLimit: 'Free tier available',
+    features: {
+      jsonMode: true,
+      streaming: true,
+      maxTokens: 8192,
+    },
+  },
 }
 
 // Default provider order (fallback chain)
-// Groq (fast) → Together ($25 free) → Gemini → OpenRouter → Cohere
-export const PROVIDER_PRIORITY = ['groq', 'together', 'gemini', 'openrouter', 'cohere']
+// Groq (fast) → Together ($25 free) → Gemini → OpenRouter → Cohere → Kimi → GLM
+export const PROVIDER_PRIORITY = ['groq', 'together', 'gemini', 'openrouter', 'cohere', 'kimi', 'glm']
 
 // Feature-specific default providers
 export const FEATURE_PROVIDERS = {
