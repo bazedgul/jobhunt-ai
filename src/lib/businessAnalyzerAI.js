@@ -7,12 +7,12 @@
 import { aiJSON } from './ai/aiClient'
 
 // =====================================================
-// SENDER PROFILE - Customize this for YOUR business
+// SENDER PROFILE - Your personal/business details
 // =====================================================
 export const SENDER_PROFILE = {
-  name: 'Your Name', // Will be replaced by user
+  name: 'Bazed Gul',
   business_name: 'Digital Solutions',
-  role: 'Digital Consultant',
+  role: 'Full-Stack Developer & Digital Consultant',
 
   // What you offer
   services: [
@@ -27,14 +27,17 @@ export const SENDER_PROFILE = {
   ],
 
   // Your value proposition
-  value_prop: 'I help local businesses get more customers through professional online presence',
+  value_prop: 'I help local businesses get more customers through professional online presence and modern web solutions',
 
   // Experience/credibility
-  credibility: '5+ years helping local businesses grow online',
+  credibility: '5+ years helping local businesses grow online with custom web solutions',
 
-  // Contact info (optional)
-  phone: '',
-  website: '',
+  // Contact info
+  email: 'bazedmmii@gmail.com',
+  phone: '+923100933994',
+  whatsapp: '+923100933994',
+  portfolio: 'https://bazed-portfolio.vercel.app/',
+  linkedin: '', // Add your LinkedIn URL if you have one
 
   // Signature style
   signature_style: 'professional', // professional, friendly, minimal
@@ -527,15 +530,25 @@ ${brokenSummary || '- Need to identify specific issues'}
 **Main Pain Point:** ${painPoints[0]?.issue || 'Limited online presence'}
 **Biggest Opportunity:** ${opportunities[0]?.service || 'Digital presence improvement'}
 
-=== ABOUT THE SENDER (include in email) ===
+=== ABOUT THE SENDER (include in email signature) ===
 **Name:** ${sender.name}
 **Role:** ${sender.role}
 **Business:** ${sender.business_name}
 **Services Offered:** ${relevantServices}
 **Value Proposition:** ${sender.value_prop}
 **Credibility:** ${sender.credibility}
-${sender.phone ? `**Phone:** ${sender.phone}` : ''}
-${sender.website ? `**Website:** ${sender.website}` : ''}
+${sender.email ? `**Email:** ${sender.email}` : ''}
+${sender.phone ? `**Phone/WhatsApp:** ${sender.phone}` : ''}
+${sender.portfolio ? `**Portfolio:** ${sender.portfolio}` : ''}
+${sender.linkedin ? `**LinkedIn:** ${sender.linkedin}` : ''}
+
+**IMPORTANT: Include a professional signature at the end with:**
+- Best Regards,
+- Name
+- Role
+- Email
+- WhatsApp/Phone number
+- Portfolio link
 
 === EMAIL INSTRUCTIONS ===
 ${templateInstructions[templateType] || templateInstructions.cold_outreach}
@@ -570,7 +583,13 @@ Your emails are:
 - Start with a personalized observation about THEIR business
 - List their specific issues clearly
 - Explain how YOU can help
-- End with a professional signature block
+- End with a COMPLETE professional signature block that includes:
+  * "Best Regards," or "Warm Regards,"
+  * Full name (from sender info)
+  * Role/Title
+  * Email address
+  * Phone/WhatsApp number
+  * Portfolio website link
 
 **Subject Line Rules:**
 - Be specific to their business or issue
