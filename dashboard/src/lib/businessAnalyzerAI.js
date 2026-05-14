@@ -7,12 +7,12 @@
 import { aiJSON } from './ai/aiClient'
 
 // =====================================================
-// SENDER PROFILE - Customize this for YOUR business
+// SENDER PROFILE - Your personal/business details
 // =====================================================
 export const SENDER_PROFILE = {
-  name: 'Your Name', // Will be replaced by user
+  name: 'Bazed Gul',
   business_name: 'Digital Solutions',
-  role: 'Digital Consultant',
+  role: 'Full-Stack Developer & Digital Consultant',
 
   // What you offer
   services: [
@@ -27,32 +27,31 @@ export const SENDER_PROFILE = {
   ],
 
   // Your value proposition
-  value_prop: 'I help local businesses get more customers through professional online presence',
+  value_prop: 'I help local businesses get more customers through professional online presence and modern web solutions',
 
   // Experience/credibility
-  credibility: '5+ years helping local businesses grow online',
+  credibility: '5+ years helping local businesses grow online with custom web solutions',
 
-  // Contact info (optional)
-  phone: '',
-  website: '',
+  // Contact info
+  email: 'bazedmmii@gmail.com',
+  phone: '+923100933994',
+  whatsapp: '+923100933994',
+  portfolio: 'https://bazed-portfolio.vercel.app/',
+  linkedin: '', // Add your LinkedIn URL if you have one
 
   // Signature style
   signature_style: 'professional', // professional, friendly, minimal
 }
 
-// Function to get/set sender profile from localStorage
+// Function to get sender profile - ALWAYS uses hardcoded profile
+// This ensures correct contact details are always used
 export const getSenderProfile = () => {
-  try {
-    const stored = localStorage.getItem('freelancing_sender_profile')
-    if (stored) {
-      return { ...SENDER_PROFILE, ...JSON.parse(stored) }
-    }
-  } catch (e) {
-    console.error('Error loading sender profile:', e)
-  }
+  // Always return the hardcoded profile with your actual details
+  // This prevents old cached data from overriding your info
   return SENDER_PROFILE
 }
 
+// Save custom profile (for future settings page)
 export const saveSenderProfile = (profile) => {
   try {
     localStorage.setItem('freelancing_sender_profile', JSON.stringify(profile))
@@ -61,6 +60,44 @@ export const saveSenderProfile = (profile) => {
     console.error('Error saving sender profile:', e)
     return false
   }
+}
+
+// Clear old cached profile on module load (browser only)
+if (typeof window !== 'undefined') {
+  try {
+    localStorage.removeItem('freelancing_sender_profile')
+  } catch (e) {
+    // Ignore errors
+  }
+}
+
+/**
+ * Build a professional signature block
+ */
+const buildSignatureBlock = (sender) => {
+  const lines = ['Best Regards,', sender.name]
+
+  if (sender.role) {
+    lines.push(sender.role)
+  }
+
+  if (sender.email) {
+    lines.push(`📧 ${sender.email}`)
+  }
+
+  if (sender.phone || sender.whatsapp) {
+    lines.push(`📱 ${sender.whatsapp || sender.phone} (WhatsApp)`)
+  }
+
+  if (sender.portfolio) {
+    lines.push(`🌐 ${sender.portfolio}`)
+  }
+
+  if (sender.linkedin) {
+    lines.push(`💼 ${sender.linkedin}`)
+  }
+
+  return lines.join('\n')
 }
 
 // Country to Language mapping
@@ -527,15 +564,25 @@ ${brokenSummary || '- Need to identify specific issues'}
 **Main Pain Point:** ${painPoints[0]?.issue || 'Limited online presence'}
 **Biggest Opportunity:** ${opportunities[0]?.service || 'Digital presence improvement'}
 
-=== ABOUT THE SENDER (include in email) ===
+=== ABOUT THE SENDER (include in email signature) ===
 **Name:** ${sender.name}
 **Role:** ${sender.role}
 **Business:** ${sender.business_name}
 **Services Offered:** ${relevantServices}
 **Value Proposition:** ${sender.value_prop}
 **Credibility:** ${sender.credibility}
-${sender.phone ? `**Phone:** ${sender.phone}` : ''}
-${sender.website ? `**Website:** ${sender.website}` : ''}
+${sender.email ? `**Email:** ${sender.email}` : ''}
+${sender.phone ? `**Phone/WhatsApp:** ${sender.phone}` : ''}
+${sender.portfolio ? `**Portfolio:** ${sender.portfolio}` : ''}
+${sender.linkedin ? `**LinkedIn:** ${sender.linkedin}` : ''}
+
+**IMPORTANT: Include a professional signature at the end with:**
+- Best Regards,
+- Name
+- Role
+- Email
+- WhatsApp/Phone number
+- Portfolio link
 
 === EMAIL INSTRUCTIONS ===
 ${templateInstructions[templateType] || templateInstructions.cold_outreach}
@@ -570,7 +617,13 @@ Your emails are:
 - Start with a personalized observation about THEIR business
 - List their specific issues clearly
 - Explain how YOU can help
-- End with a professional signature block
+- End with a COMPLETE professional signature block that includes:
+  * "Best Regards," or "Warm Regards,"
+  * Full name (from sender info)
+  * Role/Title
+  * Email address
+  * Phone/WhatsApp number
+  * Portfolio website link
 
 **Subject Line Rules:**
 - Be specific to their business or issue
@@ -602,10 +655,37 @@ Respond in valid JSON format.`
       maxTokens: 1500,
     })
 
+    // Build correct signature block with actual details
+    const signatureBlock = buildSignatureBlock(sender)
+
+    // ALWAYS replace/fix the signature to ensure correct contact info
+    let finalBody = email.body || ''
+
+    // Remove any existing signature (after "regards" variations)
+    const signaturePatterns = [
+      /Best regards,[\s\S]*$/i,
+      /Warm regards,[\s\S]*$/i,
+      /Kind regards,[\s\S]*$/i,
+      /Regards,[\s\S]*$/i,
+      /Sincerely,[\s\S]*$/i,
+      /Best,[\s\S]*$/i,
+    ]
+
+    for (const pattern of signaturePatterns) {
+      if (pattern.test(finalBody)) {
+        finalBody = finalBody.replace(pattern, '').trim()
+        break
+      }
+    }
+
+    // Always append the correct signature
+    finalBody = finalBody + '\n\n' + signatureBlock
+
     return {
       success: true,
       data: {
         ...email,
+        body: finalBody,
         detected_language: language,
         detected_country: country
       }

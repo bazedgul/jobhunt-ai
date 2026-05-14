@@ -2,6 +2,7 @@
  * Universal AI Client
  * Routes requests to the correct provider based on settings
  * Production-ready with timeouts and error handling
+ * Supports multiple API keys with auto-rotation on rate limit
  */
 
 import {
@@ -10,6 +11,9 @@ import {
   FEATURE_PROVIDERS,
   getProvider,
   getProviderApiKey,
+  getAllProviderApiKeys,
+  rotateProviderApiKey,
+  getProviderKeyCount,
   hasValidApiKey,
 } from './providers'
 import { fetchWithTimeout } from '../utils/fetchWithTimeout'
@@ -88,33 +92,54 @@ export const aiChat = async ({
 
   for (const tryProviderId of providersToTry) {
     const tryProvider = getProvider(tryProviderId)
-    const apiKey = getProviderApiKey(tryProviderId)
+    const keyCount = getProviderKeyCount(tryProviderId)
 
-    if (!apiKey) {
+    if (keyCount === 0) {
       console.log(`Skipping ${tryProviderId}: No API key`)
       continue
     }
 
-    try {
-      const response = await callProvider(tryProvider, apiKey, {
-        messages,
-        jsonMode,
-        temperature,
-        maxTokens,
-      })
+    // Try all available keys for this provider before moving to next
+    for (let keyAttempt = 0; keyAttempt < keyCount; keyAttempt++) {
+      const apiKey = getProviderApiKey(tryProviderId)
 
-      return {
-        ...response,
-        provider: tryProviderId,
-      }
-    } catch (error) {
-      console.error(`AI Error (${tryProviderId}):`, error.message)
-      lastError = error
+      if (!apiKey) continue
 
-      if (!settings.autoFallback) {
-        throw error
+      try {
+        const response = await callProvider(tryProvider, apiKey, {
+          messages,
+          jsonMode,
+          temperature,
+          maxTokens,
+        })
+
+        return {
+          ...response,
+          provider: tryProviderId,
+        }
+      } catch (error) {
+        console.error(`AI Error (${tryProviderId}):`, error.message)
+        lastError = error
+
+        // Check if rate limit error (429) - rotate to next key
+        const isRateLimit = error.message?.includes('429') ||
+                           error.message?.includes('rate limit') ||
+                           error.message?.includes('Rate limit') ||
+                           error.message?.includes('quota')
+
+        if (isRateLimit && keyCount > 1) {
+          console.log(`Rate limit hit on ${tryProviderId}, rotating API key...`)
+          rotateProviderApiKey(tryProviderId)
+          // Continue to try next key
+          continue
+        }
+
+        if (!settings.autoFallback) {
+          throw error
+        }
+        // Break inner loop, move to next provider
+        break
       }
-      // Continue to next provider
     }
   }
 

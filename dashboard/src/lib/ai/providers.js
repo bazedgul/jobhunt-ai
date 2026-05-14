@@ -22,10 +22,10 @@ export const AI_PROVIDERS = {
   gemini: {
     id: 'gemini',
     name: 'Google Gemini',
-    model: 'gemini-1.5-flash',
-    url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent',
+    model: 'gemini-2.0-flash',
+    url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
     keyEnv: 'VITE_GEMINI_API_KEY',
-    description: 'Fast & free, Gemini 1.5 Flash',
+    description: 'Fast & free, Gemini 2.0 Flash',
     tier: 'free',
     rateLimit: '15 req/min free',
     features: {
@@ -39,10 +39,10 @@ export const AI_PROVIDERS = {
   openrouter: {
     id: 'openrouter',
     name: 'OpenRouter',
-    model: 'meta-llama/llama-3.1-70b-instruct:free',
+    model: 'google/gemma-2-9b-it:free',
     url: 'https://openrouter.ai/api/v1/chat/completions',
     keyEnv: 'VITE_OPENROUTER_API_KEY',
-    description: 'Free LLaMA 3.1 70B model',
+    description: 'Free Gemma 2 9B model',
     tier: 'free',
     rateLimit: 'Free model available',
     features: {
@@ -58,7 +58,7 @@ export const AI_PROVIDERS = {
 }
 
 // Default provider order (fallback chain)
-export const PROVIDER_PRIORITY = ['openrouter', 'groq', 'gemini']
+export const PROVIDER_PRIORITY = ['groq', 'openrouter', 'gemini']
 
 // Feature-specific default providers
 export const FEATURE_PROVIDERS = {
@@ -98,32 +98,105 @@ export const isProviderAvailable = (providerId, tier) => {
   return providerLevel <= userLevel
 }
 
+// Track which key index to use for each provider (for rotation)
+const keyRotationIndex = {}
+
 // Get API key for provider from environment or localStorage
-export const getProviderApiKey = (providerId) => {
+// Supports multiple keys with rotation
+export const getProviderApiKey = (providerId, keyIndex = null) => {
   const provider = AI_PROVIDERS[providerId]
   if (!provider) return null
 
-  // Check environment variable first
-  const envKey = import.meta.env[provider.keyEnv]
-  if (envKey) return envKey
+  // Get all keys for this provider
+  const allKeys = getAllProviderApiKeys(providerId)
 
-  // Check localStorage for user-provided keys
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
-  return storedKeys[providerId] || null
+  if (allKeys.length === 0) return null
+
+  // Use specified index, or current rotation index, or 0
+  const index = keyIndex ?? (keyRotationIndex[providerId] || 0)
+  return allKeys[index % allKeys.length] || allKeys[0]
+}
+
+// Get ALL API keys for a provider (supports multiple)
+export const getAllProviderApiKeys = (providerId) => {
+  const provider = AI_PROVIDERS[providerId]
+  if (!provider) return []
+
+  const keys = []
+
+  // Check primary environment variable
+  const envKey = import.meta.env[provider.keyEnv]
+  if (envKey) keys.push(envKey)
+
+  // Check secondary environment variable (e.g., VITE_GROQ_API_KEY_2)
+  const envKey2 = import.meta.env[`${provider.keyEnv}_2`]
+  if (envKey2) keys.push(envKey2)
+
+  // Check tertiary environment variable
+  const envKey3 = import.meta.env[`${provider.keyEnv}_3`]
+  if (envKey3) keys.push(envKey3)
+
+  // Check localStorage for user-provided keys (can be array)
+  try {
+    const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+    const storedKey = storedKeys[providerId]
+
+    if (storedKey) {
+      if (Array.isArray(storedKey)) {
+        keys.push(...storedKey)
+      } else {
+        keys.push(storedKey)
+      }
+    }
+  } catch (e) {
+    // Ignore localStorage errors
+  }
+
+  // Remove duplicates
+  return [...new Set(keys.filter(Boolean))]
+}
+
+// Rotate to next API key for a provider
+export const rotateProviderApiKey = (providerId) => {
+  const allKeys = getAllProviderApiKeys(providerId)
+  if (allKeys.length <= 1) return // No rotation needed
+
+  const currentIndex = keyRotationIndex[providerId] || 0
+  keyRotationIndex[providerId] = (currentIndex + 1) % allKeys.length
+  console.log(`Rotated ${providerId} API key to index ${keyRotationIndex[providerId]}`)
+  return keyRotationIndex[providerId]
+}
+
+// Get current key index for provider
+export const getCurrentKeyIndex = (providerId) => {
+  return keyRotationIndex[providerId] || 0
+}
+
+// Get count of available keys for provider
+export const getProviderKeyCount = (providerId) => {
+  return getAllProviderApiKeys(providerId).length
 }
 
 // Save API key to localStorage
 export const saveProviderApiKey = (providerId, apiKey) => {
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
-  storedKeys[providerId] = apiKey
-  localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  try {
+    const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+    storedKeys[providerId] = apiKey
+    localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  } catch (e) {
+    console.error('Error saving API key:', e)
+  }
 }
 
 // Remove API key from localStorage
 export const removeProviderApiKey = (providerId) => {
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
-  delete storedKeys[providerId]
-  localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  try {
+    const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+    delete storedKeys[providerId]
+    localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  } catch (e) {
+    // Ignore
+  }
 }
 
 // Check if provider has valid API key
