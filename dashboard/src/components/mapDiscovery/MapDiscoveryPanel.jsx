@@ -151,8 +151,20 @@ export default function MapDiscoveryPanel() {
       return { success: false, error: 'No pitch' }
     }
 
+    // Build what's missing list
+    const whatsMissing = business.whats_missing || business.ai_analysis?.whats_missing || []
+    const missingList = whatsMissing.map(item => `- ${item.item || item}`).join('\n')
+
+    // Full pitch text for notes and clipboard
+    const fullPitchText = `📧 PITCH EMAIL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Subject: ${pitch.subject}
+
+${pitch.body}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
+
     try {
-      // Create client data for FreelancingContext
+      // Create client data for FreelancingContext (ONLY standard columns)
       const clientData = {
         company_name: business.business_name,
         industry: business.category || 'Other',
@@ -160,46 +172,32 @@ export default function MapDiscoveryPanel() {
         website: business.website || '',
         phone: business.phone || '',
         email: business.email || '',
-        source: 'map_discovery', // Important: identifies as Map Discovery lead
-        status: 'contacted', // Start in contacted stage since pitch is ready
-        estimated_value: business.suggested_budget?.total_max || 0,
-        notes: `
-**Source:** Map Discovery (AI)
-**Opportunity Score:** ${business.opportunity_score}/100
-**Category:** ${business.category}
+        source: 'map_discovery',
+        status: 'contacted',
+        estimated_value: business.suggested_budget?.total_max || business.ai_analysis?.suggested_budget?.total_max || 0,
+        notes: `[Map Discovery - Score: ${business.opportunity_score || 0}/100]
 
-**Generated Pitch:**
-Subject: ${pitch.subject}
+${fullPitchText}
 
-${pitch.body}
+❌ What's Missing:
+${missingList || 'N/A'}
 
-**What's Missing:**
-${(business.whats_missing || []).map(item => `- ${item.item || item}`).join('\n')}
-        `.trim(),
+📍 Rating: ${business.rating || 'N/A'} (${business.review_count || 0} reviews)`,
         tags: ['map_discovery', business.category?.toLowerCase()].filter(Boolean),
-        ai_analysis: {
-          opportunity_score: business.opportunity_score,
-          whats_missing: business.whats_missing,
-          whats_broken: business.whats_broken,
-          opportunities: business.opportunities,
-          suggested_budget: business.suggested_budget,
-          pitch: pitch,
-        },
-        // Store original Map Discovery data
-        map_discovery_data: {
-          source_place_id: business.source_place_id,
-          rating: business.rating,
-          review_count: business.review_count,
-          latitude: business.latitude,
-          longitude: business.longitude,
-        },
       }
 
       // Add to Freelancing Pipeline
       const result = await addClient(clientData)
 
       if (result.error) {
-        toast.error('Failed to add to pipeline')
+        // Copy pitch to clipboard so it's not lost
+        try {
+          await navigator.clipboard.writeText(fullPitchText)
+          toast.error('Pipeline error - Pitch copied to clipboard!', { duration: 5000 })
+        } catch (e) {
+          toast.error('Pipeline error - Check console for pitch')
+          console.log('=== PITCH (copy this) ===\n', fullPitchText)
+        }
         return { success: false, error: result.error }
       }
 
@@ -207,7 +205,13 @@ ${(business.whats_missing || []).map(item => `- ${item.item || item}`).join('\n'
       return { success: true, client: result.data }
     } catch (error) {
       console.error('Send to pipeline error:', error)
-      toast.error('Failed to add to pipeline')
+      // Copy pitch to clipboard on error
+      try {
+        await navigator.clipboard.writeText(fullPitchText)
+        toast.error('Error - Pitch copied to clipboard!', { duration: 5000 })
+      } catch (e) {
+        console.log('=== PITCH (copy this) ===\n', fullPitchText)
+      }
       return { success: false, error: error.message }
     }
   }

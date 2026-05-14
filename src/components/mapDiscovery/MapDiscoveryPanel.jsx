@@ -151,12 +151,20 @@ export default function MapDiscoveryPanel() {
       return { success: false, error: 'No pitch' }
     }
 
-    try {
-      // Get what's missing info
-      const whatsMissing = business.whats_missing || business.ai_analysis?.whats_missing || []
-      const missingList = whatsMissing.map(item => `- ${item.item || item}`).join('\n')
+    // Build what's missing list
+    const whatsMissing = business.whats_missing || business.ai_analysis?.whats_missing || []
+    const missingList = whatsMissing.map(item => `- ${item.item || item}`).join('\n')
 
-      // Create client data for FreelancingContext (only standard columns)
+    // Full pitch text for notes and clipboard
+    const fullPitchText = `📧 PITCH EMAIL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Subject: ${pitch.subject}
+
+${pitch.body}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
+
+    try {
+      // Create client data for FreelancingContext (ONLY standard columns)
       const clientData = {
         company_name: business.business_name,
         industry: business.category || 'Other',
@@ -164,21 +172,17 @@ export default function MapDiscoveryPanel() {
         website: business.website || '',
         phone: business.phone || '',
         email: business.email || '',
-        source: 'map_discovery', // Important: identifies as Map Discovery lead
-        status: 'contacted', // Start in contacted stage since pitch is ready
+        source: 'map_discovery',
+        status: 'contacted',
         estimated_value: business.suggested_budget?.total_max || business.ai_analysis?.suggested_budget?.total_max || 0,
-        notes: `[Map Discovery Lead - Score: ${business.opportunity_score || 0}/100]
+        notes: `[Map Discovery - Score: ${business.opportunity_score || 0}/100]
 
-📧 PITCH:
-Subject: ${pitch.subject}
-
-${pitch.body}
+${fullPitchText}
 
 ❌ What's Missing:
 ${missingList || 'N/A'}
 
-📍 Source: ${business.source || 'geoapify'}
-⭐ Rating: ${business.rating || 'N/A'} (${business.review_count || 0} reviews)`,
+📍 Rating: ${business.rating || 'N/A'} (${business.review_count || 0} reviews)`,
         tags: ['map_discovery', business.category?.toLowerCase()].filter(Boolean),
       }
 
@@ -186,8 +190,14 @@ ${missingList || 'N/A'}
       const result = await addClient(clientData)
 
       if (result.error) {
-        console.error('Add client error:', result.error)
-        toast.error('Failed to add client')
+        // Copy pitch to clipboard so it's not lost
+        try {
+          await navigator.clipboard.writeText(fullPitchText)
+          toast.error('Pipeline error - Pitch copied to clipboard!', { duration: 5000 })
+        } catch (e) {
+          toast.error('Pipeline error - Check console for pitch')
+          console.log('=== PITCH (copy this) ===\n', fullPitchText)
+        }
         return { success: false, error: result.error }
       }
 
@@ -195,7 +205,13 @@ ${missingList || 'N/A'}
       return { success: true, client: result.data }
     } catch (error) {
       console.error('Send to pipeline error:', error)
-      toast.error('Failed to add to pipeline')
+      // Copy pitch to clipboard on error
+      try {
+        await navigator.clipboard.writeText(fullPitchText)
+        toast.error('Error - Pitch copied to clipboard!', { duration: 5000 })
+      } catch (e) {
+        console.log('=== PITCH (copy this) ===\n', fullPitchText)
+      }
       return { success: false, error: error.message }
     }
   }
@@ -344,19 +360,13 @@ ${missingList || 'N/A'}
             </div>
           </div>
 
-          {/* Progress - Background Running Indicator */}
+          {/* Progress */}
           {isRunning && (
-            <div className={`mt-4 p-3 rounded-lg ${isDark ? 'bg-purple-500/10 border border-purple-500/30' : 'bg-purple-50 border border-purple-200'}`}>
+            <div className="mt-4">
               <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
-                  <span className={`text-sm font-medium ${isDark ? 'text-purple-300' : 'text-purple-700'}`}>
-                    Running in Background
-                  </span>
-                  <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                    - {progress.message}
-                  </span>
-                </div>
+                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                  {progress.message}
+                </span>
                 <div className="flex items-center gap-2">
                   {isPaused ? (
                     <button onClick={resumeDiscovery} className="p-1.5 rounded-lg bg-green-500/20 text-green-500 hover:bg-green-500/30">
@@ -374,15 +384,12 @@ ${missingList || 'N/A'}
               </div>
               <div className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
                 <motion.div
-                  className="h-full bg-gradient-to-r from-purple-500 to-pink-500"
+                  className="h-full bg-gradient-to-r from-blue-500 to-purple-500"
                   initial={{ width: 0 }}
                   animate={{ width: `${progress.progress}%` }}
                   transition={{ duration: 0.3 }}
                 />
               </div>
-              <p className={`text-xs mt-2 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-                💡 You can continue working. You'll be notified when discovery is complete.
-              </p>
             </div>
           )}
         </div>
