@@ -43,19 +43,15 @@ export const SENDER_PROFILE = {
   signature_style: 'professional', // professional, friendly, minimal
 }
 
-// Function to get/set sender profile from localStorage
+// Function to get sender profile - ALWAYS uses hardcoded profile
+// This ensures correct contact details are always used
 export const getSenderProfile = () => {
-  try {
-    const stored = localStorage.getItem('freelancing_sender_profile')
-    if (stored) {
-      return { ...SENDER_PROFILE, ...JSON.parse(stored) }
-    }
-  } catch (e) {
-    console.error('Error loading sender profile:', e)
-  }
+  // Always return the hardcoded profile with your actual details
+  // This prevents old cached data from overriding your info
   return SENDER_PROFILE
 }
 
+// Save custom profile (for future settings page)
 export const saveSenderProfile = (profile) => {
   try {
     localStorage.setItem('freelancing_sender_profile', JSON.stringify(profile))
@@ -64,6 +60,13 @@ export const saveSenderProfile = (profile) => {
     console.error('Error saving sender profile:', e)
     return false
   }
+}
+
+// Clear old cached profile on module load
+try {
+  localStorage.removeItem('freelancing_sender_profile')
+} catch (e) {
+  // Ignore errors
 }
 
 // Country to Language mapping
