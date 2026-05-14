@@ -62,11 +62,42 @@ export const saveSenderProfile = (profile) => {
   }
 }
 
-// Clear old cached profile on module load
-try {
-  localStorage.removeItem('freelancing_sender_profile')
-} catch (e) {
-  // Ignore errors
+// Clear old cached profile on module load (browser only)
+if (typeof window !== 'undefined') {
+  try {
+    localStorage.removeItem('freelancing_sender_profile')
+  } catch (e) {
+    // Ignore errors
+  }
+}
+
+/**
+ * Build a professional signature block
+ */
+const buildSignatureBlock = (sender) => {
+  const lines = ['Best Regards,', sender.name]
+
+  if (sender.role) {
+    lines.push(sender.role)
+  }
+
+  if (sender.email) {
+    lines.push(`📧 ${sender.email}`)
+  }
+
+  if (sender.phone || sender.whatsapp) {
+    lines.push(`📱 ${sender.whatsapp || sender.phone} (WhatsApp)`)
+  }
+
+  if (sender.portfolio) {
+    lines.push(`🌐 ${sender.portfolio}`)
+  }
+
+  if (sender.linkedin) {
+    lines.push(`💼 ${sender.linkedin}`)
+  }
+
+  return lines.join('\n')
 }
 
 // Country to Language mapping
@@ -652,35 +683,6 @@ Respond in valid JSON format.`
       error: error.message
     }
   }
-}
-
-/**
- * Build a professional signature block
- */
-const buildSignatureBlock = (sender) => {
-  const lines = ['Best Regards,', sender.name]
-
-  if (sender.role) {
-    lines.push(sender.role)
-  }
-
-  if (sender.email) {
-    lines.push(`📧 ${sender.email}`)
-  }
-
-  if (sender.phone || sender.whatsapp) {
-    lines.push(`📱 ${sender.whatsapp || sender.phone} (WhatsApp)`)
-  }
-
-  if (sender.portfolio) {
-    lines.push(`🌐 ${sender.portfolio}`)
-  }
-
-  if (sender.linkedin) {
-    lines.push(`💼 ${sender.linkedin}`)
-  }
-
-  return lines.join('\n')
 }
 
 /**
