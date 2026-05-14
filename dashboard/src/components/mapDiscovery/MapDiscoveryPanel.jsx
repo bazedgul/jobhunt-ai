@@ -1,11 +1,13 @@
 /**
  * Map Discovery Panel
  * Main UI for Map Business Discovery feature
+ * Includes pagination and FreelancingContext integration
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useMapDiscovery } from '../../context/MapDiscoveryContext'
+import { useFreelancing } from '../../context/FreelancingContext'
 import { useTheme } from '../../context/ThemeContext'
 import BusinessCard from './BusinessCard'
 import BusinessDetailModal from './BusinessDetailModal'
@@ -22,12 +24,16 @@ import {
   HiOutlineChartBar,
   HiOutlineCollection,
   HiOutlineFilter,
-  HiOutlineDownload,
   HiOutlineTrendingUp,
   HiOutlineUserGroup,
   HiOutlineMail,
   HiOutlineCheckCircle,
+  HiOutlineChevronLeft,
+  HiOutlineChevronRight,
 } from 'react-icons/hi'
+import toast from 'react-hot-toast'
+
+const ITEMS_PER_PAGE = 12
 
 export default function MapDiscoveryPanel() {
   const { isDark } = useTheme()
@@ -46,11 +52,17 @@ export default function MapDiscoveryPanel() {
     stopDiscovery,
     analyzeOneBusiness,
     generateOnePitch,
+    regeneratePitchWithFeedback,
+    approvePitch,
+    rejectPitch,
     skipBusiness,
     loadData,
     BUSINESS_CATEGORIES,
     DISCOVERY_STATUS,
   } = useMapDiscovery()
+
+  // Freelancing Context for Pipeline integration
+  const { addClient } = useFreelancing()
 
   // Local state
   const [searchLocation, setSearchLocation] = useState(settings.locationString || '')
@@ -60,7 +72,10 @@ export default function MapDiscoveryPanel() {
   const [selectedBusiness, setSelectedBusiness] = useState(null)
   const [searchResults, setSearchResults] = useState([])
   const [filterScore, setFilterScore] = useState(0)
-  const [activeTab, setActiveTab] = useState('discover') // discover, results, history
+  const [activeTab, setActiveTab] = useState('discover') // discover, results
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1)
 
   // Update settings when search params change
   useEffect(() => {
@@ -68,6 +83,11 @@ export default function MapDiscoveryPanel() {
       updateSettings({ locationString: searchLocation })
     }
   }, [searchLocation])
+
+  // Reset page when filter changes
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [filterScore, activeTab])
 
   // Handle quick search
   const handleQuickSearch = async () => {
@@ -84,6 +104,7 @@ export default function MapDiscoveryPanel() {
     if (result.success) {
       setSearchResults(result.businesses)
       setActiveTab('results')
+      setCurrentPage(1)
     }
   }
 
@@ -97,12 +118,99 @@ export default function MapDiscoveryPanel() {
   }
 
   // Filter businesses by score
-  const filteredBusinesses = discoveredBusinesses
-    .filter(b => b.opportunity_score >= filterScore)
-    .sort((a, b) => (b.opportunity_score || 0) - (a.opportunity_score || 0))
+  const filteredBusinesses = useMemo(() => {
+    return discoveredBusinesses
+      .filter(b => b.opportunity_score >= filterScore)
+      .sort((a, b) => (b.opportunity_score || 0) - (a.opportunity_score || 0))
+  }, [discoveredBusinesses, filterScore])
+
+  // Get current list based on active tab
+  const currentList = activeTab === 'discover' ? filteredBusinesses : searchResults
+
+  // Pagination calculations
+  const totalPages = Math.ceil(currentList.length / ITEMS_PER_PAGE)
+  const paginatedList = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE
+    return currentList.slice(start, start + ITEMS_PER_PAGE)
+  }, [currentList, currentPage])
+
+  // Pagination handlers
+  const goToPage = (page) => {
+    setCurrentPage(Math.max(1, Math.min(page, totalPages)))
+  }
 
   const isRunning = [DISCOVERY_STATUS.SEARCHING, DISCOVERY_STATUS.ANALYZING, DISCOVERY_STATUS.GENERATING].includes(status)
   const isPaused = status === DISCOVERY_STATUS.PAUSED
+
+  // =====================================================
+  // SEND TO FREELANCING PIPELINE
+  // =====================================================
+  const handleSendToPipeline = async (business, pitch) => {
+    if (!pitch?.subject || !pitch?.body) {
+      toast.error('No pitch to send')
+      return { success: false, error: 'No pitch' }
+    }
+
+    try {
+      // Create client data for FreelancingContext
+      const clientData = {
+        company_name: business.business_name,
+        industry: business.category || 'Other',
+        location: `${business.city || ''}, ${business.country || ''}`.trim() || business.address,
+        website: business.website || '',
+        phone: business.phone || '',
+        email: business.email || '',
+        source: 'map_discovery', // Important: identifies as Map Discovery lead
+        status: 'contacted', // Start in contacted stage since pitch is ready
+        estimated_value: business.suggested_budget?.total_max || 0,
+        notes: `
+**Source:** Map Discovery (AI)
+**Opportunity Score:** ${business.opportunity_score}/100
+**Category:** ${business.category}
+
+**Generated Pitch:**
+Subject: ${pitch.subject}
+
+${pitch.body}
+
+**What's Missing:**
+${(business.whats_missing || []).map(item => `- ${item.item || item}`).join('\n')}
+        `.trim(),
+        tags: ['map_discovery', business.category?.toLowerCase()].filter(Boolean),
+        ai_analysis: {
+          opportunity_score: business.opportunity_score,
+          whats_missing: business.whats_missing,
+          whats_broken: business.whats_broken,
+          opportunities: business.opportunities,
+          suggested_budget: business.suggested_budget,
+          pitch: pitch,
+        },
+        // Store original Map Discovery data
+        map_discovery_data: {
+          source_place_id: business.source_place_id,
+          rating: business.rating,
+          review_count: business.review_count,
+          latitude: business.latitude,
+          longitude: business.longitude,
+        },
+      }
+
+      // Add to Freelancing Pipeline
+      const result = await addClient(clientData)
+
+      if (result.error) {
+        toast.error('Failed to add to pipeline')
+        return { success: false, error: result.error }
+      }
+
+      toast.success(`Added "${business.business_name}" to Pipeline!`)
+      return { success: true, client: result.data }
+    } catch (error) {
+      console.error('Send to pipeline error:', error)
+      toast.error('Failed to add to pipeline')
+      return { success: false, error: error.message }
+    }
+  }
 
   return (
     <div className={`min-h-full ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
@@ -112,7 +220,7 @@ export default function MapDiscoveryPanel() {
           <div className="flex items-center justify-between">
             <div>
               <h1 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                🗺️ Map Business Discovery
+                Map Business Discovery
               </h1>
               <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
                 Find local businesses and generate personalized pitches
@@ -141,47 +249,12 @@ export default function MapDiscoveryPanel() {
 
           {/* Stats */}
           <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mt-4">
-            <StatCard
-              icon={HiOutlineCollection}
-              label="Discovered"
-              value={stats.totalDiscovered}
-              isDark={isDark}
-            />
-            <StatCard
-              icon={HiOutlineTrendingUp}
-              label="Qualified"
-              value={stats.totalQualified}
-              color="text-green-500"
-              isDark={isDark}
-            />
-            <StatCard
-              icon={HiOutlineMail}
-              label="Pitched"
-              value={stats.totalPitched}
-              color="text-purple-500"
-              isDark={isDark}
-            />
-            <StatCard
-              icon={HiOutlineUserGroup}
-              label="Contacted"
-              value={stats.totalContacted}
-              color="text-blue-500"
-              isDark={isDark}
-            />
-            <StatCard
-              icon={HiOutlineCheckCircle}
-              label="Replied"
-              value={stats.totalReplied}
-              color="text-cyan-500"
-              isDark={isDark}
-            />
-            <StatCard
-              icon={HiOutlineChartBar}
-              label="Converted"
-              value={stats.totalConverted}
-              color="text-yellow-500"
-              isDark={isDark}
-            />
+            <StatCard icon={HiOutlineCollection} label="Discovered" value={stats.totalDiscovered} isDark={isDark} />
+            <StatCard icon={HiOutlineTrendingUp} label="Qualified" value={stats.totalQualified} color="text-green-500" isDark={isDark} />
+            <StatCard icon={HiOutlineMail} label="Pitched" value={stats.totalPitched} color="text-purple-500" isDark={isDark} />
+            <StatCard icon={HiOutlineUserGroup} label="Contacted" value={stats.totalContacted} color="text-blue-500" isDark={isDark} />
+            <StatCard icon={HiOutlineCheckCircle} label="Replied" value={stats.totalReplied} color="text-cyan-500" isDark={isDark} />
+            <StatCard icon={HiOutlineChartBar} label="Converted" value={stats.totalConverted} color="text-yellow-500" isDark={isDark} />
           </div>
         </div>
       </div>
@@ -292,24 +365,15 @@ export default function MapDiscoveryPanel() {
                 </span>
                 <div className="flex items-center gap-2">
                   {isPaused ? (
-                    <button
-                      onClick={resumeDiscovery}
-                      className="p-1.5 rounded-lg bg-green-500/20 text-green-500 hover:bg-green-500/30"
-                    >
+                    <button onClick={resumeDiscovery} className="p-1.5 rounded-lg bg-green-500/20 text-green-500 hover:bg-green-500/30">
                       <HiOutlinePlay className="w-4 h-4" />
                     </button>
                   ) : (
-                    <button
-                      onClick={pauseDiscovery}
-                      className="p-1.5 rounded-lg bg-yellow-500/20 text-yellow-500 hover:bg-yellow-500/30"
-                    >
+                    <button onClick={pauseDiscovery} className="p-1.5 rounded-lg bg-yellow-500/20 text-yellow-500 hover:bg-yellow-500/30">
                       <HiOutlinePause className="w-4 h-4" />
                     </button>
                   )}
-                  <button
-                    onClick={stopDiscovery}
-                    className="p-1.5 rounded-lg bg-red-500/20 text-red-500 hover:bg-red-500/30"
-                  >
+                  <button onClick={stopDiscovery} className="p-1.5 rounded-lg bg-red-500/20 text-red-500 hover:bg-red-500/30">
                     <HiOutlineStop className="w-4 h-4" />
                   </button>
                 </div>
@@ -326,31 +390,33 @@ export default function MapDiscoveryPanel() {
           )}
         </div>
 
-        {/* Tabs */}
-        <div className="flex items-center gap-4 mb-4">
-          <button
-            onClick={() => setActiveTab('discover')}
-            className={`px-4 py-2 rounded-lg font-medium ${
-              activeTab === 'discover'
-                ? isDark ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white'
-                : isDark ? 'text-gray-400 hover:text-gray-300' : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            All Discovered ({discoveredBusinesses.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('results')}
-            className={`px-4 py-2 rounded-lg font-medium ${
-              activeTab === 'results'
-                ? isDark ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white'
-                : isDark ? 'text-gray-400 hover:text-gray-300' : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            Search Results ({searchResults.length})
-          </button>
+        {/* Tabs & Filter */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => { setActiveTab('discover'); setCurrentPage(1); }}
+              className={`px-4 py-2 rounded-lg font-medium ${
+                activeTab === 'discover'
+                  ? isDark ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white'
+                  : isDark ? 'text-gray-400 hover:text-gray-300' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              All Discovered ({filteredBusinesses.length})
+            </button>
+            <button
+              onClick={() => { setActiveTab('results'); setCurrentPage(1); }}
+              className={`px-4 py-2 rounded-lg font-medium ${
+                activeTab === 'results'
+                  ? isDark ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white'
+                  : isDark ? 'text-gray-400 hover:text-gray-300' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Search Results ({searchResults.length})
+            </button>
+          </div>
 
           {/* Filter */}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="sm:ml-auto flex items-center gap-2">
             <HiOutlineFilter className={isDark ? 'text-gray-400' : 'text-gray-500'} />
             <select
               value={filterScore}
@@ -372,8 +438,8 @@ export default function MapDiscoveryPanel() {
 
         {/* Results Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <AnimatePresence>
-            {(activeTab === 'discover' ? filteredBusinesses : searchResults).map((business, idx) => (
+          <AnimatePresence mode="popLayout">
+            {paginatedList.map((business, idx) => (
               <BusinessCard
                 key={business.id || business.source_place_id || idx}
                 business={business}
@@ -382,8 +448,8 @@ export default function MapDiscoveryPanel() {
                 onViewDetails={setSelectedBusiness}
                 onSkip={skipBusiness}
                 onAddToPipeline={(b) => {
-                  // TODO: Add to FreelancingContext pipeline
-                  console.log('Add to pipeline:', b)
+                  // Quick add without pitch
+                  handleSendToPipeline(b, b.pitch || { subject: 'Follow-up', body: 'Quick add from Map Discovery' })
                 }}
                 isDark={isDark}
               />
@@ -391,12 +457,81 @@ export default function MapDiscoveryPanel() {
           </AnimatePresence>
         </div>
 
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-center gap-2 mt-6">
+            <button
+              onClick={() => goToPage(currentPage - 1)}
+              disabled={currentPage === 1}
+              className={`p-2 rounded-lg ${
+                isDark
+                  ? 'bg-gray-800 hover:bg-gray-700 disabled:bg-gray-800/50'
+                  : 'bg-white hover:bg-gray-100 disabled:bg-gray-100'
+              } disabled:opacity-50 disabled:cursor-not-allowed border ${isDark ? 'border-gray-700' : 'border-gray-300'}`}
+            >
+              <HiOutlineChevronLeft className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-1">
+              {/* Page numbers */}
+              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                let pageNum
+                if (totalPages <= 5) {
+                  pageNum = i + 1
+                } else if (currentPage <= 3) {
+                  pageNum = i + 1
+                } else if (currentPage >= totalPages - 2) {
+                  pageNum = totalPages - 4 + i
+                } else {
+                  pageNum = currentPage - 2 + i
+                }
+
+                return (
+                  <button
+                    key={pageNum}
+                    onClick={() => goToPage(pageNum)}
+                    className={`w-10 h-10 rounded-lg font-medium ${
+                      currentPage === pageNum
+                        ? isDark ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white'
+                        : isDark
+                          ? 'bg-gray-800 hover:bg-gray-700 text-gray-300'
+                          : 'bg-white hover:bg-gray-100 text-gray-700'
+                    } border ${isDark ? 'border-gray-700' : 'border-gray-300'}`}
+                  >
+                    {pageNum}
+                  </button>
+                )
+              })}
+            </div>
+
+            <button
+              onClick={() => goToPage(currentPage + 1)}
+              disabled={currentPage === totalPages}
+              className={`p-2 rounded-lg ${
+                isDark
+                  ? 'bg-gray-800 hover:bg-gray-700 disabled:bg-gray-800/50'
+                  : 'bg-white hover:bg-gray-100 disabled:bg-gray-100'
+              } disabled:opacity-50 disabled:cursor-not-allowed border ${isDark ? 'border-gray-700' : 'border-gray-300'}`}
+            >
+              <HiOutlineChevronRight className="w-5 h-5" />
+            </button>
+
+            <span className={`ml-4 text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+              Page {currentPage} of {totalPages} ({currentList.length} total)
+            </span>
+          </div>
+        )}
+
         {/* Empty State */}
-        {!isLoading && filteredBusinesses.length === 0 && activeTab === 'discover' && (
+        {!isLoading && currentList.length === 0 && (
           <div className={`text-center py-16 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
             <HiOutlineSearch className="w-16 h-16 mx-auto mb-4 opacity-50" />
-            <h3 className="text-lg font-medium mb-2">No businesses discovered yet</h3>
-            <p className="text-sm">Enter a location and click Search or Auto-Discover to find businesses</p>
+            <h3 className="text-lg font-medium mb-2">No businesses found</h3>
+            <p className="text-sm">
+              {activeTab === 'discover'
+                ? 'Enter a location and click Search or Auto-Discover to find businesses'
+                : 'No search results yet. Try searching for a location.'}
+            </p>
           </div>
         )}
       </div>
@@ -420,6 +555,10 @@ export default function MapDiscoveryPanel() {
             onClose={() => setSelectedBusiness(null)}
             onAnalyze={analyzeOneBusiness}
             onGeneratePitch={generateOnePitch}
+            onRegeneratePitch={regeneratePitchWithFeedback}
+            onApprovePitch={approvePitch}
+            onRejectPitch={rejectPitch}
+            onSendToPipeline={handleSendToPipeline}
             isDark={isDark}
           />
         )}

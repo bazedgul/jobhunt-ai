@@ -64,6 +64,7 @@ const IntentPredictionPage = lazy(() => import('./pages/IntentPredictionPage'))
 const IntentWatchlistPage = lazy(() => import('./pages/IntentWatchlistPage'))
 const AIOutreachPage = lazy(() => import('./pages/AIOutreachPage'))
 const FreelancePlatformPage = lazy(() => import('./pages/FreelancePlatformPage'))
+const MapDiscoveryPage = lazy(() => import('./pages/MapDiscoveryPage'))
 
 // Auth Components
 import AuthPage from './components/AuthPage'
@@ -513,6 +514,15 @@ function AppContent() {
               <Suspense fallback={<PageLoader />}>
                 <FreelancePlatformPage setActiveTab={setActiveTab} />
               </Suspense>
+            )}
+
+            {/* Map Discovery Page - Lazy Loaded */}
+            {activeTab === 'mapDiscovery' && (
+              <ProtectedRoute requireAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <MapDiscoveryPage setActiveTab={setActiveTab} />
+                </Suspense>
+              </ProtectedRoute>
             )}
 
             {/* Invite Accept Page - shown when there's an invite token */}

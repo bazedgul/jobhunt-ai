@@ -1005,6 +1005,29 @@ Day 14+: Mark as "Lost" or "Archived"
 - [ ] Export reports
 - [ ] UI polish and optimization
 
+### Phase 3 Extended: Map Business Discovery 🆕
+**Priority: HIGH | Timeline: 4 weeks**
+**Documentation:** [PHASE3_MAP_BUSINESS_DISCOVERY.md](./PHASE3_MAP_BUSINESS_DISCOVERY.md)
+
+Full automation system for discovering local businesses via Map APIs:
+
+- [ ] Places API Integration (Geoapify FREE, HERE FREE, Google PAID fallback)
+- [ ] Auto-Discovery Engine (searches, analyzes, scores, pitches)
+- [ ] AI Gap Analysis (website, ordering, booking detection)
+- [ ] AI Budget Calculator (auto-price based on gaps)
+- [ ] Category-specific analysis (Restaurant, Dentist, Gym, Salon)
+- [ ] Batch processing with rate limiting
+- [ ] Auto-pipeline integration
+- [ ] Reply detection & AI response
+- [ ] Meeting booking automation
+
+**Key Features:**
+```
+User sets: Location + Category + Filters
+AI does:  Search → Analyze → Score → Pitch → Send → Reply → Book
+Result:   100+ leads/day analyzed, 20 emails sent (rate limited)
+```
+
 ### Future Enhancements
 **Coming Soon**
 
@@ -1014,6 +1037,9 @@ Day 14+: Mark as "Lost" or "Archived"
 - [ ] Proposal generator
 - [ ] Invoice integration
 - [ ] Mobile app
+- [ ] Heat map visualization for business density
+- [ ] Competitor analysis per business
+- [ ] Voice outreach (AI calling)
 
 ---
 

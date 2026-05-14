@@ -1,12 +1,16 @@
 /**
  * Map Discovery Context
  * State management for Map Business Discovery feature
+ * Complete workflow: Search → Analyze → Pitch → Review → Pipeline
+ * Integrates with FreelancingContext for pipeline management
  */
 
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { useAuth } from './AuthContext'
 import { supabase } from '../lib/supabase'
 import toast from 'react-hot-toast'
+// Note: FreelancingContext integration happens via prop drilling from MapDiscoveryPage
+// to avoid circular dependency
 import {
   runAutoDiscovery,
   getDiscoveryHistory,
@@ -58,6 +62,12 @@ export const MapDiscoveryProvider = ({ children }) => {
   const [discoveredBusinesses, setDiscoveredBusinesses] = useState([])
   const [discoveryHistory, setDiscoveryHistory] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+
+  // Pipeline History (pitches sent to pipeline)
+  const [pipelineHistory, setPipelineHistory] = useState(() => {
+    const stored = localStorage.getItem('map_discovery_pipeline_history')
+    return stored ? JSON.parse(stored) : []
+  })
 
   // Stats
   const [stats, setStats] = useState({
@@ -295,14 +305,11 @@ export const MapDiscoveryProvider = ({ children }) => {
       // Update in state
       setDiscoveredBusinesses(prev =>
         prev.map(b =>
-          b.id === business.id
-            ? { ...b, ...result.analysis, status: BUSINESS_STATUS.ANALYZED }
+          b.id === business.id || b.source_place_id === business.source_place_id
+            ? { ...b, ...result.analysis, ai_analysis: result.analysis, status: BUSINESS_STATUS.ANALYZED }
             : b
         )
       )
-      toast.success('Analysis complete')
-    } else {
-      toast.error('Analysis failed')
     }
 
     return result
@@ -314,18 +321,190 @@ export const MapDiscoveryProvider = ({ children }) => {
     if (result.success) {
       setDiscoveredBusinesses(prev =>
         prev.map(b =>
-          b.id === business.id
+          b.id === business.id || b.source_place_id === business.source_place_id
             ? { ...b, pitch: result.pitch, status: BUSINESS_STATUS.PITCHED }
             : b
         )
       )
-      toast.success('Pitch generated')
-    } else {
-      toast.error('Failed to generate pitch')
     }
 
     return result
   }, [])
+
+  // =====================================================
+  // PITCH WORKFLOW - New Functions
+  // =====================================================
+
+  /**
+   * Regenerate pitch with user feedback
+   */
+  const regeneratePitchWithFeedback = useCallback(async (business, feedback) => {
+    if (!feedback?.trim()) {
+      return { success: false, error: 'Feedback required' }
+    }
+
+    // Generate new pitch with feedback context
+    const result = await generatePitch(business, {
+      ...(business.ai_analysis || {}),
+      user_feedback: feedback,
+      regenerate: true,
+    })
+
+    if (result.success) {
+      setDiscoveredBusinesses(prev =>
+        prev.map(b =>
+          b.id === business.id || b.source_place_id === business.source_place_id
+            ? { ...b, pitch: result.pitch, pitch_feedback: feedback }
+            : b
+        )
+      )
+    }
+
+    return result
+  }, [])
+
+  /**
+   * Approve pitch (marks as ready to send)
+   */
+  const approvePitch = useCallback(async (business, pitch) => {
+    setDiscoveredBusinesses(prev =>
+      prev.map(b =>
+        b.id === business.id || b.source_place_id === business.source_place_id
+          ? { ...b, pitch_approved: true, pitch_approved_at: new Date().toISOString() }
+          : b
+      )
+    )
+    return { success: true }
+  }, [])
+
+  /**
+   * Reject pitch (clears pitch, allows regeneration)
+   */
+  const rejectPitch = useCallback(async (business) => {
+    setDiscoveredBusinesses(prev =>
+      prev.map(b =>
+        b.id === business.id || b.source_place_id === business.source_place_id
+          ? { ...b, pitch: null, pitch_approved: false, pitch_rejected: true }
+          : b
+      )
+    )
+    return { success: true }
+  }, [])
+
+  /**
+   * Send approved pitch to Pipeline
+   * This adds to FreelancingContext pipeline and outreach queue
+   */
+  const sendToPipeline = useCallback(async (business, pitch) => {
+    if (!pitch?.subject || !pitch?.body) {
+      return { success: false, error: 'No pitch to send' }
+    }
+
+    try {
+      // Create pipeline entry
+      const pipelineEntry = {
+        id: `pipeline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        business_id: business.id || business.source_place_id,
+        business_name: business.business_name,
+        category: business.category,
+        location: business.city || business.address,
+        opportunity_score: business.opportunity_score,
+        suggested_budget: business.suggested_budget,
+        pitch: {
+          subject: pitch.subject,
+          body: pitch.body,
+        },
+        contact_email: business.email || null,
+        contact_phone: business.phone || null,
+        website: business.website,
+        status: 'queued', // queued → sent → opened → replied → converted
+        created_at: new Date().toISOString(),
+        scheduled_for: getNextSendTime(settings),
+      }
+
+      // Save to localStorage pipeline history
+      const updatedHistory = [...pipelineHistory, pipelineEntry]
+      setPipelineHistory(updatedHistory)
+      localStorage.setItem('map_discovery_pipeline_history', JSON.stringify(updatedHistory))
+
+      // Update business status
+      setDiscoveredBusinesses(prev =>
+        prev.map(b =>
+          b.id === business.id || b.source_place_id === business.source_place_id
+            ? { ...b, status: BUSINESS_STATUS.QUEUED, pipeline_entry_id: pipelineEntry.id }
+            : b
+        )
+      )
+
+      // Try to save to database
+      try {
+        await supabase.from('map_discovery_email_queue').insert({
+          user_id: user?.id,
+          business_id: business.id,
+          to_email: business.email || 'pending@discovery.local',
+          to_name: business.business_name,
+          subject: pitch.subject,
+          body: pitch.body,
+          email_type: 'cold_outreach',
+          scheduled_for: pipelineEntry.scheduled_for,
+          status: 'pending',
+        })
+
+        // Update discovered business status in DB
+        if (business.id) {
+          await supabase
+            .from('map_discovered_businesses')
+            .update({
+              status: BUSINESS_STATUS.QUEUED,
+              pitch_subject: pitch.subject,
+              pitch_body: pitch.body,
+              pitch_generated_at: new Date().toISOString(),
+            })
+            .eq('id', business.id)
+        }
+      } catch (dbError) {
+        console.log('DB save failed, using localStorage:', dbError)
+      }
+
+      return { success: true, pipelineEntry }
+    } catch (error) {
+      console.error('Send to pipeline error:', error)
+      return { success: false, error: error.message }
+    }
+  }, [user, settings, pipelineHistory])
+
+  /**
+   * Get next available send time based on settings
+   */
+  const getNextSendTime = (settings) => {
+    const now = new Date()
+    const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+    const currentDay = days[now.getDay()]
+
+    // Check if current day is a send day
+    if (settings.sendDays?.includes(currentDay)) {
+      // Check if within send window
+      const currentHour = now.getHours()
+      const startHour = parseInt(settings.sendWindowStart?.split(':')[0] || 9)
+      const endHour = parseInt(settings.sendWindowEnd?.split(':')[0] || 17)
+
+      if (currentHour >= startHour && currentHour < endHour) {
+        // Send in next 15-60 minutes (random delay)
+        const delay = Math.floor(Math.random() * 45 + 15) * 60 * 1000
+        return new Date(now.getTime() + delay).toISOString()
+      }
+    }
+
+    // Schedule for next available slot
+    const tomorrow = new Date(now)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    tomorrow.setHours(parseInt(settings.sendWindowStart?.split(':')[0] || 9), 0, 0, 0)
+    return tomorrow.toISOString()
+  }
+
+  // =====================================================
+  // STATUS UPDATES
+  // =====================================================
 
   const updateBusinessStatus = useCallback(async (businessId, newStatus) => {
     try {
@@ -373,6 +552,7 @@ export const MapDiscoveryProvider = ({ children }) => {
     currentRun,
     discoveredBusinesses,
     discoveryHistory,
+    pipelineHistory,
     stats,
 
     // Settings
@@ -390,6 +570,12 @@ export const MapDiscoveryProvider = ({ children }) => {
     generateOnePitch,
     updateBusinessStatus,
     skipBusiness,
+
+    // Pitch Workflow (New)
+    regeneratePitchWithFeedback,
+    approvePitch,
+    rejectPitch,
+    sendToPipeline,
 
     // Data refresh
     loadData,

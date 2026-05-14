@@ -71,9 +71,13 @@ export const BUSINESS_SIZES = [
 export const LEAD_SOURCES = [
   { id: 'linkedin', label: 'LinkedIn', icon: 'linkedin' },
   { id: 'google_maps', label: 'Google Maps', icon: 'map' },
+  { id: 'map_discovery', label: 'Map Discovery', icon: 'search', badge: 'AI' },
+  { id: 'upwork', label: 'Upwork', icon: 'briefcase' },
+  { id: 'fiverr', label: 'Fiverr', icon: 'briefcase' },
   { id: 'referral', label: 'Referral', icon: 'users' },
   { id: 'website', label: 'Website', icon: 'globe' },
   { id: 'cold_outreach', label: 'Cold Outreach', icon: 'mail' },
+  { id: 'extension', label: 'Browser Extension', icon: 'extension' },
   { id: 'manual', label: 'Manual', icon: 'edit' },
 ]
 
