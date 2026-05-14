@@ -655,17 +655,31 @@ Respond in valid JSON format.`
       maxTokens: 1500,
     })
 
-    // Build signature block
+    // Build correct signature block with actual details
     const signatureBlock = buildSignatureBlock(sender)
 
-    // Ensure email body has signature - append if not present
+    // ALWAYS replace/fix the signature to ensure correct contact info
     let finalBody = email.body || ''
-    const hasSignature = finalBody.toLowerCase().includes('regards') ||
-                         finalBody.toLowerCase().includes(sender.name.toLowerCase())
 
-    if (!hasSignature) {
-      finalBody = finalBody.trim() + '\n\n' + signatureBlock
+    // Remove any existing signature (after "regards" variations)
+    const signaturePatterns = [
+      /Best regards,[\s\S]*$/i,
+      /Warm regards,[\s\S]*$/i,
+      /Kind regards,[\s\S]*$/i,
+      /Regards,[\s\S]*$/i,
+      /Sincerely,[\s\S]*$/i,
+      /Best,[\s\S]*$/i,
+    ]
+
+    for (const pattern of signaturePatterns) {
+      if (pattern.test(finalBody)) {
+        finalBody = finalBody.replace(pattern, '').trim()
+        break
+      }
     }
+
+    // Always append the correct signature
+    finalBody = finalBody + '\n\n' + signatureBlock
 
     return {
       success: true,
