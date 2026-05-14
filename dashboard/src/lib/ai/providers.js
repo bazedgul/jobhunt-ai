@@ -39,10 +39,10 @@ export const AI_PROVIDERS = {
   openrouter: {
     id: 'openrouter',
     name: 'OpenRouter',
-    model: 'google/gemma-2-9b-it:free',
+    model: 'mistralai/mistral-7b-instruct:free',
     url: 'https://openrouter.ai/api/v1/chat/completions',
     keyEnv: 'VITE_OPENROUTER_API_KEY',
-    description: 'Free Gemma 2 9B model',
+    description: 'Free Mistral 7B model',
     tier: 'free',
     rateLimit: 'Free model available',
     features: {
