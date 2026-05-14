@@ -22,10 +22,10 @@ export const AI_PROVIDERS = {
   gemini: {
     id: 'gemini',
     name: 'Google Gemini',
-    model: 'gemini-1.5-flash',
-    url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent',
+    model: 'gemini-2.0-flash',
+    url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
     keyEnv: 'VITE_GEMINI_API_KEY',
-    description: 'Fast & free, Gemini 1.5 Flash',
+    description: 'Fast & free, Gemini 2.0 Flash',
     tier: 'free',
     rateLimit: '15 req/min free',
     features: {
@@ -39,10 +39,10 @@ export const AI_PROVIDERS = {
   openrouter: {
     id: 'openrouter',
     name: 'OpenRouter',
-    model: 'meta-llama/llama-3.1-70b-instruct:free',
+    model: 'google/gemma-2-9b-it:free',
     url: 'https://openrouter.ai/api/v1/chat/completions',
     keyEnv: 'VITE_OPENROUTER_API_KEY',
-    description: 'Free LLaMA 3.1 70B model',
+    description: 'Free Gemma 2 9B model',
     tier: 'free',
     rateLimit: 'Free model available',
     features: {

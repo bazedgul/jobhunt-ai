@@ -3,7 +3,7 @@
  * Displays a single discovered business
  */
 
-import { useState } from 'react'
+import { useState, forwardRef } from 'react'
 import { motion } from 'framer-motion'
 import {
   HiOutlineGlobeAlt,
@@ -21,7 +21,7 @@ import {
   HiOutlineCurrencyDollar,
 } from 'react-icons/hi'
 
-export default function BusinessCard({
+const BusinessCard = forwardRef(function BusinessCard({
   business,
   onAnalyze,
   onGeneratePitch,
@@ -30,7 +30,7 @@ export default function BusinessCard({
   onAddToPipeline,
   isDark = false,
   compact = false,
-}) {
+}, ref) {
   const [isLoading, setIsLoading] = useState(false)
 
   const score = business.opportunity_score || 0
@@ -58,6 +58,7 @@ export default function BusinessCard({
   if (compact) {
     return (
       <motion.div
+        ref={ref}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         className={`p-3 rounded-lg border ${
@@ -85,6 +86,7 @@ export default function BusinessCard({
 
   return (
     <motion.div
+      ref={ref}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       className={`rounded-xl border overflow-hidden ${
@@ -269,4 +271,6 @@ export default function BusinessCard({
       </div>
     </motion.div>
   )
-}
+})
+
+export default BusinessCard
