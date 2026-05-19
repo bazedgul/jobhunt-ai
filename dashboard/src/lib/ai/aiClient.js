@@ -21,6 +21,22 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout'
 // Default timeout for AI calls
 const AI_TIMEOUT = 45000 // 45 seconds
 
+// Helper to clean markdown code blocks from JSON responses
+const cleanJsonResponse = (content) => {
+  if (!content) return content
+  // Remove ```json and ``` wrappers
+  let cleaned = content.trim()
+  if (cleaned.startsWith('```json')) {
+    cleaned = cleaned.slice(7)
+  } else if (cleaned.startsWith('```')) {
+    cleaned = cleaned.slice(3)
+  }
+  if (cleaned.endsWith('```')) {
+    cleaned = cleaned.slice(0, -3)
+  }
+  return cleaned.trim()
+}
+
 // AI Settings storage key
 const AI_SETTINGS_KEY = 'ai_settings'
 
@@ -95,51 +111,54 @@ export const aiChat = async ({
     const keyCount = getProviderKeyCount(tryProviderId)
 
     if (keyCount === 0) {
-      console.log(`Skipping ${tryProviderId}: No API key`)
       continue
     }
 
-    // Try all available keys for this provider before moving to next
-    for (let keyAttempt = 0; keyAttempt < keyCount; keyAttempt++) {
-      const apiKey = getProviderApiKey(tryProviderId)
+    // Try the provider once (key rotation doesn't help if same org)
+    const apiKey = getProviderApiKey(tryProviderId)
 
-      if (!apiKey) continue
+    if (!apiKey) {
+      continue
+    }
 
-      try {
-        const response = await callProvider(tryProvider, apiKey, {
-          messages,
-          jsonMode,
-          temperature,
-          maxTokens,
-        })
+    try {
+      const response = await callProvider(tryProvider, apiKey, {
+        messages,
+        jsonMode,
+        temperature,
+        maxTokens,
+      })
 
-        return {
-          ...response,
-          provider: tryProviderId,
-        }
-      } catch (error) {
-        console.error(`AI Error (${tryProviderId}):`, error.message)
-        lastError = error
-
-        // Check if rate limit error (429) - rotate to next key
-        const isRateLimit = error.message?.includes('429') ||
-                           error.message?.includes('rate limit') ||
-                           error.message?.includes('Rate limit') ||
-                           error.message?.includes('quota')
-
-        if (isRateLimit && keyCount > 1) {
-          console.log(`Rate limit hit on ${tryProviderId}, rotating API key...`)
-          rotateProviderApiKey(tryProviderId)
-          // Continue to try next key
-          continue
-        }
-
-        if (!settings.autoFallback) {
-          throw error
-        }
-        // Break inner loop, move to next provider
-        break
+      return {
+        ...response,
+        provider: tryProviderId,
       }
+    } catch (error) {
+      console.error(`✗ ${tryProviderId} failed:`, error.message)
+      lastError = error
+
+      // Check if it's an error that means "try next provider"
+      const shouldTryNextProvider =
+        error.message?.includes('429') ||
+        error.message?.includes('402') ||
+        error.message?.includes('rate limit') ||
+        error.message?.includes('Rate limit') ||
+        error.message?.includes('quota') ||
+        error.message?.includes('Credit limit') ||
+        error.message?.includes('Payment Required') ||
+        error.message?.includes('insufficient') ||
+        error.message?.includes('exceeded')
+
+      if (shouldTryNextProvider && settings.autoFallback) {
+        continue // Try next provider
+      }
+
+      if (!settings.autoFallback) {
+        throw error
+      }
+
+      // For other errors, still try next provider
+      continue
     }
   }
 
@@ -200,7 +219,7 @@ const callProvider = async (provider, apiKey, options) => {
 
   return {
     content,
-    parsed: jsonMode ? JSON.parse(content) : null,
+    parsed: jsonMode ? JSON.parse(cleanJsonResponse(content)) : null,
     usage: data.usage,
     model: data.model,
   }
@@ -254,49 +273,29 @@ const callGemini = async (provider, apiKey, options) => {
 
   return {
     content,
-    parsed: jsonMode ? JSON.parse(content) : null,
+    parsed: jsonMode ? JSON.parse(cleanJsonResponse(content)) : null,
     usage: data.usageMetadata,
     model: provider.model,
   }
 }
 
 /**
- * Call Cohere API (different format)
+ * Call Cohere API v2 (different format)
  */
 const callCohere = async (provider, apiKey, options) => {
   const { messages, jsonMode, temperature, maxTokens } = options
 
-  // Convert messages to Cohere format
-  const chatHistory = []
-  let userMessage = ''
-
-  for (const msg of messages) {
-    if (msg.role === 'system') {
-      // Cohere uses preamble for system messages
-      continue
-    } else if (msg.role === 'user') {
-      userMessage = msg.content
-    } else if (msg.role === 'assistant') {
-      chatHistory.push({
-        role: 'CHATBOT',
-        message: msg.content,
-      })
-    }
-  }
-
-  // Get system message for preamble
-  const systemMsg = messages.find(m => m.role === 'system')
+  // Cohere v2 uses messages array similar to OpenAI
+  const cohereMessages = messages.map(msg => ({
+    role: msg.role === 'assistant' ? 'assistant' : msg.role === 'system' ? 'system' : 'user',
+    content: msg.content,
+  }))
 
   const body = {
     model: provider.model,
-    message: userMessage,
-    chat_history: chatHistory,
+    messages: cohereMessages,
     temperature,
     max_tokens: maxTokens,
-  }
-
-  if (systemMsg) {
-    body.preamble = systemMsg.content
   }
 
   const response = await fetchWithTimeout(provider.url, {
@@ -314,7 +313,7 @@ const callCohere = async (provider, apiKey, options) => {
   }
 
   const data = await response.json()
-  const content = data.text
+  const content = data.message?.content?.[0]?.text || data.text
 
   if (!content) {
     throw new Error('No content in Cohere response')
@@ -322,8 +321,8 @@ const callCohere = async (provider, apiKey, options) => {
 
   return {
     content,
-    parsed: jsonMode ? JSON.parse(content) : null,
-    usage: data.meta?.tokens,
+    parsed: jsonMode ? JSON.parse(cleanJsonResponse(content)) : null,
+    usage: data.usage,
     model: provider.model,
   }
 }

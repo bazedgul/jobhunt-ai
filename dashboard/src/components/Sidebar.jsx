@@ -798,10 +798,9 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
           </MenuSection>
         )}
 
-        {/* Map Discovery Section (Admin Only) */}
-        {isSuperAdmin && (
-          <MenuSection
-            title="Map Discovery"
+        {/* Map Discovery Section */}
+        <MenuSection
+          title="Map Discovery"
             icon={
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/>
@@ -824,7 +823,6 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
               />
             ))}
           </MenuSection>
-        )}
 
         {/* Organizations */}
         <MenuItem

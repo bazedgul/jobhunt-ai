@@ -53,10 +53,10 @@ export const AI_PROVIDERS = {
   openrouter: {
     id: 'openrouter',
     name: 'OpenRouter',
-    model: 'mistralai/mistral-7b-instruct:free',
+    model: 'meta-llama/llama-3.2-3b-instruct:free',
     url: 'https://openrouter.ai/api/v1/chat/completions',
     keyEnv: 'VITE_OPENROUTER_API_KEY',
-    description: 'Free Mistral 7B model',
+    description: 'Free Llama 3.2 3B model',
     tier: 'free',
     rateLimit: 'Free model available',
     features: {
@@ -72,10 +72,10 @@ export const AI_PROVIDERS = {
   cohere: {
     id: 'cohere',
     name: 'Cohere',
-    model: 'command-r-plus',
-    url: 'https://api.cohere.ai/v1/chat',
+    model: 'command-a-03-2025',
+    url: 'https://api.cohere.ai/v2/chat',
     keyEnv: 'VITE_COHERE_API_KEY',
-    description: '5000 calls/month free',
+    description: 'Command A - strongest model',
     tier: 'free',
     rateLimit: '5000 calls/month',
     features: {
@@ -103,10 +103,10 @@ export const AI_PROVIDERS = {
   glm: {
     id: 'glm',
     name: 'GLM (Zhipu)',
-    model: 'glm-4-flash',
+    model: 'glm-4.7-flash',
     url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
     keyEnv: 'VITE_GLM_API_KEY',
-    description: 'Chinese AI, GLM-4 Flash free',
+    description: 'Chinese AI, GLM-4.7 Flash free',
     tier: 'free',
     rateLimit: 'Free tier available',
     features: {
@@ -115,11 +115,56 @@ export const AI_PROVIDERS = {
       maxTokens: 8192,
     },
   },
+  deepseek: {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    model: 'deepseek-chat',
+    url: 'https://api.deepseek.com/v1/chat/completions',
+    keyEnv: 'VITE_DEEPSEEK_API_KEY',
+    description: 'DeepSeek V3, very capable',
+    tier: 'free',
+    rateLimit: 'Pay as you go',
+    features: {
+      jsonMode: true,
+      streaming: true,
+      maxTokens: 8192,
+    },
+  },
+  cerebras: {
+    id: 'cerebras',
+    name: 'Cerebras',
+    model: 'llama-3.3-70b',
+    url: 'https://api.cerebras.ai/v1/chat/completions',
+    keyEnv: 'VITE_CEREBRAS_API_KEY',
+    description: 'Fastest inference, Llama 3.3 70B',
+    tier: 'free',
+    rateLimit: 'Free tier available',
+    features: {
+      jsonMode: true,
+      streaming: true,
+      maxTokens: 8192,
+    },
+  },
+  huggingface: {
+    id: 'huggingface',
+    name: 'Hugging Face',
+    model: 'meta-llama/Llama-3.1-8B-Instruct',
+    url: 'https://api-inference.huggingface.co/v1/chat/completions',
+    keyEnv: 'VITE_HUGGINGFACE_API_KEY',
+    description: 'Open source models',
+    tier: 'free',
+    rateLimit: 'Free tier available',
+    features: {
+      jsonMode: false,
+      streaming: true,
+      maxTokens: 4096,
+    },
+  },
 }
 
 // Default provider order (fallback chain)
-// Groq (fast) → Together ($25 free) → Gemini → OpenRouter → Cohere → Kimi → GLM
-export const PROVIDER_PRIORITY = ['groq', 'together', 'gemini', 'openrouter', 'cohere', 'kimi', 'glm']
+// Groq → DeepSeek → Cerebras → Together → Gemini → OpenRouter → Cohere → HuggingFace → Kimi → GLM
+export const PROVIDER_PRIORITY = ['groq', 'deepseek', 'cerebras', 'together', 'gemini', 'openrouter', 'cohere', 'huggingface', 'kimi', 'glm']
 
 // Feature-specific default providers
 export const FEATURE_PROVIDERS = {
@@ -224,7 +269,6 @@ export const rotateProviderApiKey = (providerId) => {
 
   const currentIndex = keyRotationIndex[providerId] || 0
   keyRotationIndex[providerId] = (currentIndex + 1) % allKeys.length
-  console.log(`Rotated ${providerId} API key to index ${keyRotationIndex[providerId]}`)
   return keyRotationIndex[providerId]
 }
 
