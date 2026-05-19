@@ -130,7 +130,36 @@ function OutreachQueueTable({ queue, onSelect, onRefresh }) {
     fetchProfile()
   }, [user?.id])
 
-  const filteredQueue = queue.filter(item => {
+  // Group emails by contact and filter out queued follow-ups when sent email exists
+  const deduplicatedQueue = (() => {
+    // Create a map to track sent emails by contact
+    const sentByContact = new Map()
+
+    // First pass: identify all sent/replied/opened emails per contact
+    queue.forEach(item => {
+      const contactKey = `${item.company_id}-${item.contact_id || item.contact_email}`
+      if (['sent', 'opened', 'replied'].includes(item.status)) {
+        if (!sentByContact.has(contactKey)) {
+          sentByContact.set(contactKey, [])
+        }
+        sentByContact.get(contactKey).push(item.id)
+      }
+    })
+
+    // Second pass: filter out queued items if a sent item exists for same contact
+    return queue.filter(item => {
+      const contactKey = `${item.company_id}-${item.contact_id || item.contact_email}`
+
+      // If this item is queued and there's already a sent email for this contact, hide it
+      if (item.status === 'queued' && sentByContact.has(contactKey)) {
+        return false
+      }
+
+      return true
+    })
+  })()
+
+  const filteredQueue = deduplicatedQueue.filter(item => {
     const matchesFilter = filter === 'all' || item.status === filter
     const matchesSearch = searchQuery === '' ||
       item.company?.company_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||

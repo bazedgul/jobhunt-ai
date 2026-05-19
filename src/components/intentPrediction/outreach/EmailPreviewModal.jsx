@@ -73,18 +73,53 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
   const { user } = useAuth()
   const { accessToken, connectedEmail } = useGmail()
   const [editMode, setEditMode] = useState(false)
+  const [editedSubject, setEditedSubject] = useState('')
   const [editedBody, setEditedBody] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
   const [sendResult, setSendResult] = useState(null)
+
+  // Check if this is a queued/draft email that can be edited
+  const isQueuedEmail = outreach?.status === 'queued' || outreach?.status === 'draft' || outreach?.status === 'failed'
 
   useEffect(() => {
     if (outreach) {
+      setEditedSubject(outreach.subject || '')
       setEditedBody(outreach.ai_response_generated || outreach.body || '')
       setEditMode(false)
       setSendResult(null)
     }
   }, [outreach])
+
+  // Save edited queued email
+  const handleSaveEdit = async () => {
+    if (!outreach?.id) return
+
+    setIsSaving(true)
+    try {
+      const { error } = await supabase
+        .from('intent_outreach')
+        .update({
+          subject: editedSubject,
+          body: editedBody,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', outreach.id)
+
+      if (error) throw error
+
+      setSendResult({ success: true, message: 'Email saved successfully!' })
+      setEditMode(false)
+      setTimeout(() => {
+        onRefresh()
+      }, 1000)
+    } catch (error) {
+      setSendResult({ success: false, error: error.message })
+    } finally {
+      setIsSaving(false)
+    }
+  }
 
   if (!isOpen || !outreach) return null
 
@@ -259,22 +294,78 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
               </div>
             </div>
 
-            {/* Original Email */}
+            {/* Original Email - Editable for queued emails */}
             <div>
-              <h3 className={`font-medium mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                Original Email
-              </h3>
-              <div className={`
-                p-4 rounded-lg
-                ${isDark ? 'bg-gray-700/50' : 'bg-gray-50'}
-              `}>
-                <p className={`font-medium mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                  Subject: {outreach.subject}
-                </p>
-                <p className={`text-sm whitespace-pre-wrap ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                  {outreach.body}
-                </p>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className={`font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                  {isQueuedEmail ? (editMode ? 'Edit Email' : 'Email Preview') : 'Original Email'}
+                </h3>
+                {isQueuedEmail && !showReplyContext && (
+                  <button
+                    onClick={() => setEditMode(!editMode)}
+                    className={`
+                      flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg
+                      ${editMode
+                        ? isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-700'
+                        : isDark ? 'bg-gray-700 text-gray-300 hover:bg-gray-600' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }
+                    `}
+                  >
+                    {Icons.edit}
+                    {editMode ? 'Editing' : 'Edit'}
+                  </button>
+                )}
               </div>
+
+              {isQueuedEmail && editMode && !showReplyContext ? (
+                <div className={`p-4 rounded-lg space-y-4 ${isDark ? 'bg-gray-700/50' : 'bg-gray-50'}`}>
+                  {/* Editable Subject */}
+                  <div>
+                    <label className={`block text-sm font-medium mb-1 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                      Subject
+                    </label>
+                    <input
+                      type="text"
+                      value={editedSubject}
+                      onChange={(e) => setEditedSubject(e.target.value)}
+                      className={`
+                        w-full px-3 py-2 rounded-lg border
+                        ${isDark
+                          ? 'bg-gray-800 border-gray-600 text-white'
+                          : 'bg-white border-gray-200 text-gray-900'
+                        }
+                      `}
+                    />
+                  </div>
+                  {/* Editable Body */}
+                  <div>
+                    <label className={`block text-sm font-medium mb-1 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                      Email Body
+                    </label>
+                    <textarea
+                      value={editedBody}
+                      onChange={(e) => setEditedBody(e.target.value)}
+                      rows={10}
+                      className={`
+                        w-full px-3 py-2 rounded-lg border resize-none
+                        ${isDark
+                          ? 'bg-gray-800 border-gray-600 text-white'
+                          : 'bg-white border-gray-200 text-gray-900'
+                        }
+                      `}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className={`p-4 rounded-lg ${isDark ? 'bg-gray-700/50' : 'bg-gray-50'}`}>
+                  <p className={`font-medium mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                    Subject: {outreach.subject}
+                  </p>
+                  <p className={`text-sm whitespace-pre-wrap ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                    {outreach.body}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Their Reply */}
@@ -363,7 +454,7 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
               </div>
             )}
 
-            {/* Send Result */}
+            {/* Send/Save Result */}
             {sendResult && (
               <div className={`
                 p-4 rounded-lg
@@ -372,12 +463,15 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
                   : isDark ? 'bg-red-500/10 text-red-400' : 'bg-red-50 text-red-700'
                 }
               `}>
-                {sendResult.success ? 'Email sent successfully!' : `Error: ${sendResult.error}`}
+                {sendResult.success
+                  ? (sendResult.message || 'Email sent successfully!')
+                  : `Error: ${sendResult.error}`
+                }
               </div>
             )}
           </div>
 
-          {/* Footer */}
+          {/* Footer for Reply Context */}
           {showReplyContext && (outreach.ai_response_generated || editedBody) && (
             <div className={`
               sticky bottom-0 flex items-center justify-end gap-3 p-4 border-t
@@ -396,6 +490,33 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
               >
                 {isSending ? Icons.loader : Icons.send}
                 {isSending ? 'Sending...' : 'Approve & Send'}
+              </button>
+            </div>
+          )}
+
+          {/* Footer for Queued Email Edit */}
+          {isQueuedEmail && editMode && !showReplyContext && (
+            <div className={`
+              sticky bottom-0 flex items-center justify-end gap-3 p-4 border-t
+              ${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}
+            `}>
+              <button
+                onClick={() => {
+                  setEditMode(false)
+                  setEditedSubject(outreach.subject || '')
+                  setEditedBody(outreach.body || '')
+                }}
+                className={`px-4 py-2 rounded-lg ${isDark ? 'text-gray-400 hover:bg-gray-700' : 'text-gray-600 hover:bg-gray-100'}`}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveEdit}
+                disabled={isSaving}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium bg-indigo-500 text-white hover:bg-indigo-600 disabled:opacity-50"
+              >
+                {isSaving ? Icons.loader : Icons.check}
+                {isSaving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           )}

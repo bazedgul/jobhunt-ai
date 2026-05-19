@@ -9,6 +9,10 @@ import { supabase } from '../supabase'
 // API Keys from environment variables
 const HUNTER_API_KEY = import.meta.env.VITE_HUNTER_API_KEY
 const APOLLO_API_KEY = import.meta.env.VITE_APOLLO_API_KEY
+const SNOV_USER_ID = import.meta.env.VITE_SNOV_USER_ID
+const SNOV_API_SECRET = import.meta.env.VITE_SNOV_API_SECRET
+const ROCKETREACH_API_KEY = import.meta.env.VITE_ROCKETREACH_API_KEY
+const PROSPEO_API_KEY = import.meta.env.VITE_PROSPEO_API_KEY
 
 // Target roles in priority order - Decision makers & Hiring managers
 const TARGET_ROLES = [
@@ -118,7 +122,55 @@ export async function findContactsForCompany(company, userId, apiKey = null) {
       }
     }
 
-    // Step 3: Fallback to email pattern guess
+    // Step 3: Try Snov.io as fallback
+    if (emails.length === 0 && SNOV_USER_ID && SNOV_API_SECRET) {
+      const snovResult = await snovDomainSearch(domain)
+      if (snovResult.success && snovResult.emails?.length > 0) {
+        emails = snovResult.emails.map(e => ({
+          value: e.email,
+          first_name: e.firstName || '',
+          last_name: e.lastName || '',
+          position: e.position || '',
+          linkedin: e.sourcePage || '',
+          confidence: e.emailStatus === 'valid' ? 90 : 60,
+        }))
+        source = 'snov'
+      }
+    }
+
+    // Step 4: Try RocketReach as fallback
+    if (emails.length === 0 && ROCKETREACH_API_KEY) {
+      const rocketResult = await rocketReachSearch(domain, company.company_name)
+      if (rocketResult.success && rocketResult.contacts?.length > 0) {
+        emails = rocketResult.contacts.map(c => ({
+          value: c.email || c.emails?.[0],
+          first_name: c.first_name || '',
+          last_name: c.last_name || '',
+          position: c.current_title || c.title || '',
+          linkedin: c.linkedin_url || '',
+          confidence: 85,
+        })).filter(e => e.value)
+        source = 'rocketreach'
+      }
+    }
+
+    // Step 5: Try Prospeo as fallback
+    if (emails.length === 0 && PROSPEO_API_KEY) {
+      const prospeoResult = await prospeoSearch(domain)
+      if (prospeoResult.success && prospeoResult.emails?.length > 0) {
+        emails = prospeoResult.emails.map(e => ({
+          value: e.email,
+          first_name: e.first_name || '',
+          last_name: e.last_name || '',
+          position: e.title || '',
+          linkedin: e.linkedin || '',
+          confidence: e.confidence || 80,
+        }))
+        source = 'prospeo'
+      }
+    }
+
+    // Step 6: Fallback to email pattern guess
     if (emails.length === 0) {
       return await guessEmailPattern(company, domain, userId)
     }
@@ -261,6 +313,168 @@ export async function apolloEnrichPerson(email, apiKey = APOLLO_API_KEY) {
       person: data.person,
     }
   } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+/**
+ * Snov.io API - Get Access Token
+ */
+async function getSnovAccessToken() {
+  try {
+    const response = await fetch('https://api.snov.io/v1/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        grant_type: 'client_credentials',
+        client_id: SNOV_USER_ID,
+        client_secret: SNOV_API_SECRET,
+      }),
+    })
+
+    const data = await response.json()
+    if (data.access_token) {
+      return { success: true, token: data.access_token }
+    }
+    return { success: false, error: 'Failed to get Snov.io token' }
+  } catch (error) {
+    return { success: false, error: error.message }
+  }
+}
+
+/**
+ * Snov.io Domain Search API
+ */
+async function snovDomainSearch(domain) {
+  try {
+    // First get access token
+    const tokenResult = await getSnovAccessToken()
+    if (!tokenResult.success) {
+      return { success: false, error: tokenResult.error }
+    }
+
+    const response = await fetch('https://api.snov.io/v2/domain-emails-with-info', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${tokenResult.token}`,
+      },
+      body: JSON.stringify({
+        domain: domain,
+        type: 'all',
+        limit: 10,
+      }),
+    })
+
+    const data = await response.json()
+
+    if (data.success === false) {
+      return { success: false, error: data.message || 'Snov.io API error' }
+    }
+
+    return {
+      success: true,
+      emails: data.emails || [],
+      totalFound: data.result || 0,
+    }
+  } catch (error) {
+    console.error('Snov.io API error:', error)
+    return { success: false, error: error.message }
+  }
+}
+
+/**
+ * RocketReach Search API
+ */
+async function rocketReachSearch(domain, companyName) {
+  try {
+    const response = await fetch('https://api.rocketreach.co/v2/api/search', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Api-Key': ROCKETREACH_API_KEY,
+      },
+      body: JSON.stringify({
+        query: {
+          current_employer: [companyName],
+          current_title: TARGET_ROLES.slice(0, 20), // Top 20 roles
+        },
+        start: 1,
+        page_size: 10,
+      }),
+    })
+
+    const data = await response.json()
+
+    if (data.detail || data.error) {
+      return { success: false, error: data.detail || data.error }
+    }
+
+    // RocketReach returns profiles, need to fetch emails separately
+    const profiles = data.profiles || []
+    const contactsWithEmails = []
+
+    for (const profile of profiles.slice(0, 5)) { // Limit to 5 to save API credits
+      if (profile.emails && profile.emails.length > 0) {
+        contactsWithEmails.push({
+          first_name: profile.first_name,
+          last_name: profile.last_name,
+          email: profile.emails[0],
+          emails: profile.emails,
+          current_title: profile.current_title,
+          linkedin_url: profile.linkedin_url,
+        })
+      }
+    }
+
+    return {
+      success: true,
+      contacts: contactsWithEmails,
+      totalFound: data.pagination?.total || 0,
+    }
+  } catch (error) {
+    console.error('RocketReach API error:', error)
+    return { success: false, error: error.message }
+  }
+}
+
+/**
+ * Prospeo Domain Search API
+ */
+async function prospeoSearch(domain) {
+  try {
+    const response = await fetch(`https://api.prospeo.io/domain-search?domain=${encodeURIComponent(domain)}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-KEY': PROSPEO_API_KEY,
+      },
+    })
+
+    const data = await response.json()
+
+    if (!data.response || data.error) {
+      return { success: false, error: data.message || 'Prospeo API error' }
+    }
+
+    const emails = (data.response?.emails || []).map(e => ({
+      email: e.email,
+      first_name: e.first_name || '',
+      last_name: e.last_name || '',
+      title: e.position || '',
+      linkedin: e.linkedin || '',
+      confidence: e.verification?.status === 'valid' ? 95 : 70,
+    }))
+
+    return {
+      success: true,
+      emails: emails,
+      totalFound: emails.length,
+    }
+  } catch (error) {
+    console.error('Prospeo API error:', error)
     return { success: false, error: error.message }
   }
 }
@@ -649,17 +863,42 @@ export async function batchFindContacts(companies, userId, apiKey = null, onProg
  * Check if contact finder APIs are configured
  */
 export function isContactFinderConfigured() {
-  return !!(HUNTER_API_KEY || APOLLO_API_KEY)
+  return !!(HUNTER_API_KEY || APOLLO_API_KEY || (SNOV_USER_ID && SNOV_API_SECRET) || ROCKETREACH_API_KEY || PROSPEO_API_KEY)
 }
 
 /**
- * Get configured API source
+ * Get configured API sources
  */
 export function getConfiguredSource() {
-  if (HUNTER_API_KEY && APOLLO_API_KEY) return 'hunter+apollo'
-  if (HUNTER_API_KEY) return 'hunter'
-  if (APOLLO_API_KEY) return 'apollo'
-  return 'none'
+  const sources = []
+  if (HUNTER_API_KEY) sources.push('hunter')
+  if (APOLLO_API_KEY) sources.push('apollo')
+  if (SNOV_USER_ID && SNOV_API_SECRET) sources.push('snov')
+  if (ROCKETREACH_API_KEY) sources.push('rocketreach')
+  if (PROSPEO_API_KEY) sources.push('prospeo')
+
+  if (sources.length === 0) return 'none'
+  return sources.join('+')
+}
+
+/**
+ * Get API status for debugging
+ */
+export function getAPIStatus() {
+  return {
+    hunter: !!HUNTER_API_KEY,
+    apollo: !!APOLLO_API_KEY,
+    snov: !!(SNOV_USER_ID && SNOV_API_SECRET),
+    rocketreach: !!ROCKETREACH_API_KEY,
+    prospeo: !!PROSPEO_API_KEY,
+    totalConfigured: [
+      HUNTER_API_KEY,
+      APOLLO_API_KEY,
+      (SNOV_USER_ID && SNOV_API_SECRET),
+      ROCKETREACH_API_KEY,
+      PROSPEO_API_KEY
+    ].filter(Boolean).length,
+  }
 }
 
 export default {
@@ -674,4 +913,5 @@ export default {
   batchFindContacts,
   isContactFinderConfigured,
   getConfiguredSource,
+  getAPIStatus,
 }

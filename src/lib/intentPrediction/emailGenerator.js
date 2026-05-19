@@ -176,7 +176,7 @@ function formatSignalDetails(signals) {
 }
 
 /**
- * Build email generation prompt - Highly personalized for executives
+ * Build email generation prompt - Professional B2B outreach
  */
 function buildEmailPrompt(emailType, context, customInstructions) {
   // Determine executive level for tone adjustment
@@ -185,100 +185,115 @@ function buildEmailPrompt(emailType, context, customInstructions) {
   const isHR = /HR|Human Resources|Talent|Recruiter|People/i.test(context.contactTitle)
 
   const toneGuidance = isCSuite
-    ? 'Write for a busy C-level executive. Be direct, strategic, and show ROI/impact immediately. No fluff.'
+    ? 'Write for a busy C-level executive. Be direct, strategic, and show ROI/impact immediately. Maintain executive-level professionalism.'
     : isVPLevel
-    ? 'Write for a senior leader. Balance strategic value with tactical details they can act on.'
+    ? 'Write for a senior leader. Balance strategic value with tactical details they can act on. Keep it professional.'
     : isHR
-    ? 'Write for HR/Talent. Focus on solving hiring pain, reducing time-to-hire, or team scaling challenges.'
-    : 'Write for a technical decision-maker. Show technical credibility and practical value.'
+    ? 'Write for HR/Talent. Focus on solving hiring pain, reducing time-to-hire, or team scaling challenges. Professional tone.'
+    : 'Write for a technical decision-maker. Show technical credibility and practical value. Professional and respectful.'
 
-  const basePrompt = `You are a world-class B2B sales copywriter who writes emails that get 40%+ open rates and 15%+ reply rates. Write a highly personalized cold email.
+  // Build proper salutation
+  const lastName = context.contactName?.split(' ').slice(-1)[0] || ''
+  const formalSalutation = context.contactName
+    ? `Dear ${context.contactName},`
+    : 'Dear Hiring Manager,'
 
-CRITICAL SUCCESS FACTORS:
-- Subject line MUST be intriguing, personal, and under 50 characters (no spam words like "Quick question")
-- First line MUST hook them with something specific about THEM (not you)
-- Show you've done deep research on their company
-- Speak to their specific pain point based on their role: ${context.contactTitle}
+  const basePrompt = `You are a professional B2B outreach specialist who writes emails that get responses through respect and relevance. Write a professional cold email.
+
+CRITICAL REQUIREMENTS:
+- Subject line MUST be professional and specific (include company name or role context)
+- ALWAYS address the recipient by their FULL NAME (e.g., "Dear ${context.contactName || 'Mr./Ms. LastName'},")
+- NEVER use first name only - it's unprofessional for cold outreach
+- Maintain professional tone throughout - you are a business professional, not a casual friend
+- Show you've researched their company with specific details
+- Speak to their specific needs based on their role: ${context.contactTitle}
 - ${toneGuidance}
-- Create curiosity - don't give everything away
-- End with ONE clear, low-commitment CTA
-- Keep under 120 words total (executives don't read long emails)
-- NO generic phrases like "I hope this email finds you well" or "I wanted to reach out"
-- Sound like a peer, not a vendor
+- End with ONE clear, professional call-to-action
+- Keep under 150 words (concise but complete)
+- NO overly casual phrases or slang
+- Sign off professionally with your full name
 
 THEIR COMPANY:
 - Company: ${context.companyName}
 - Industry: ${context.industry}
 - Size: ${context.companySize}
 - Location: ${context.location}
-${context.techStack.length > 0 ? `- Tech Stack: ${context.techStack.join(', ')} (mention this to show you understand their technical environment)` : ''}
+${context.techStack.length > 0 ? `- Tech Stack: ${context.techStack.join(', ')} (reference this to show technical understanding)` : ''}
 
-RECIPIENT (personalize heavily for them):
-- Name: ${context.contactName || 'Unknown'}
+RECIPIENT DETAILS:
+- Full Name: ${context.contactName || 'Unknown'}
 - Title: ${context.contactTitle || 'Decision Maker'}
-- First Name: ${context.contactFirstName}
+- Proper Salutation: ${formalSalutation}
 - Role Type: ${isCSuite ? 'C-Suite Executive' : isVPLevel ? 'Senior Leader' : isHR ? 'HR/Talent' : 'Technical Leader'}
 
-BUYING SIGNALS DETECTED (use these as your hook - they show WHY NOW is the right time):
+RELEVANT SIGNALS (use as context for your outreach):
 ${context.signalDetails || '- Company appears to be growing or hiring'}
 
-YOUR VALUE PROPOSITION:
+YOUR PROFESSIONAL PROFILE:
 - Name: ${context.senderName}
 - Core Services: ${context.senderServices.join(', ')}
 ${context.senderPortfolio ? `- Portfolio: ${context.senderPortfolio}` : ''}
 ${context.senderCalendly ? `- Calendar: ${context.senderCalendly}` : ''}
-${context.senderCaseStudies.length > 0 ? `- Proof Points: ${context.senderCaseStudies.map(cs => `${cs.client}: ${cs.result}`).join('; ')}` : ''}
+${context.senderCaseStudies.length > 0 ? `- Relevant Experience: ${context.senderCaseStudies.map(cs => `${cs.client}: ${cs.result}`).join('; ')}` : ''}
 
-PSYCHOLOGY TO APPLY:
-- Pattern interrupt in subject line
-- Personalization shows respect for their time
-- Imply scarcity/exclusivity subtly
-- Social proof if you have it
-- Make them curious, not informed`
+PROFESSIONAL EMAIL PRINCIPLES:
+- Respect their time with concise, relevant content
+- Lead with value proposition, not self-promotion
+- Include specific details showing genuine research
+- Professional sign-off with full name and title`
 
-  // Email type specific instructions - enhanced
+  // Email type specific instructions - professional
   const typeInstructions = {
     [EMAIL_TYPES.INITIAL]: `
-TASK: Write a pattern-breaking initial email that stands out in their inbox.
+TASK: Write a professional initial outreach email.
 
 STRUCTURE:
-1. Subject: Personal, intriguing, under 50 chars (e.g., "{FirstName} - saw your {signal}" or "Idea for {Company}'s {challenge}")
-2. Opening: Reference a SPECIFIC signal/observation (not generic compliment)
-3. Pain/Opportunity: 1 sentence showing you understand their world
-4. Value tease: What you can help with (curiosity, not full pitch)
-5. Soft CTA: "Worth a 10-min chat?" or "Interested?" (not "Let me know your availability")
+1. Subject: Professional and specific (e.g., "Re: ${context.companyName}'s ${context.primarySignal?.signal_type || 'Development'} Needs" or "${context.senderServices[0] || 'Development'} Support for ${context.companyName}")
+2. Salutation: "Dear ${context.contactName || '[Full Name]'}," - ALWAYS use full name
+3. Opening: Reference a SPECIFIC observation about their company (hiring, tech stack, growth)
+4. Value: 2-3 sentences on how you can help their specific situation
+5. Credibility: Brief mention of relevant experience
+6. CTA: Professional ask (e.g., "Would you be open to a brief call to discuss how I might support your team?")
+7. Sign-off: "Best regards," followed by your full name
 
-SUBJECT LINE FORMULAS THAT WORK:
-- "{FirstName} + {specific observation}"
-- "Idea for {Company}"
-- "Quick thought on {their challenge}"
-- "{Mutual interest} question"
-DO NOT USE: "Quick question", "Following up", "Introduction", "Reaching out"`,
+PROFESSIONAL SUBJECT LINE EXAMPLES:
+- "Re: ${context.companyName}'s Development Team Expansion"
+- "${context.senderServices[0] || 'Technical'} Expertise for ${context.companyName}"
+- "Supporting ${context.companyName}'s Growth Initiatives"
+- "Experienced Developer Available - ${context.companyName}"
+DO NOT USE: Casual phrases, first names only, "Quick question", clickbait`,
 
     [EMAIL_TYPES.FOLLOWUP_1]: `
-TASK: Follow-up #1 (3 days later) - Add new value, different angle
+TASK: Professional Follow-up #1 (3 days later)
 
-- Don't say "following up" - add something NEW
-- Share a quick insight relevant to their industry
-- Even shorter than initial (under 80 words)
-- Same soft CTA or simpler`,
+- Begin with "Dear ${context.contactName || '[Full Name]'},"
+- Reference your previous email professionally
+- Add NEW value - a relevant insight or offer
+- Keep professional tone throughout
+- Under 100 words
+- Professional CTA: "Would you have 15 minutes this week to discuss?"
+- Sign off with full name`,
 
     [EMAIL_TYPES.FOLLOWUP_2]: `
-TASK: Follow-up #2 (7 days later) - Value-first approach
+TASK: Professional Follow-up #2 (7 days later) - Value-first
 
-- Lead with value: share an insight, article, or idea for FREE
-- Position yourself as helpful, not salesy
-- Super short (under 60 words)
-- CTA is just "Thought this might help"`,
+- Begin with "Dear ${context.contactName || '[Full Name]'},"
+- Lead with genuine value: insight, resource, or specific offer
+- Position yourself as a professional resource
+- Under 80 words
+- CTA: "I'd welcome the opportunity to discuss further."
+- Sign off with full name`,
 
     [EMAIL_TYPES.FOLLOWUP_3]: `
-TASK: Breakup email (14 days later) - Graceful close
+TASK: Final Professional Follow-up (14 days later)
 
-- Acknowledge they're busy (not passive aggressive)
-- Give them an easy out
-- Leave door open professionally
-- Under 50 words
-- Works surprisingly well psychologically`,
+- Begin with "Dear ${context.contactName || '[Full Name]'},"
+- Acknowledge their busy schedule respectfully
+- Briefly restate your value proposition
+- Offer to reconnect at a better time
+- Under 60 words
+- Professional close: "Please feel free to reach out when timing is better."
+- Sign off with full name`,
   }
 
   const instruction = typeInstructions[emailType] || typeInstructions[EMAIL_TYPES.INITIAL]
