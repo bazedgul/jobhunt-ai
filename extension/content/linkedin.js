@@ -32,6 +32,36 @@
     }
   }
 
+  // Check if auth token is valid and not expired
+  async function isAuthValid() {
+    try {
+      const authUser = await getAuthUser()
+      if (!authUser || !authUser.access_token) {
+        return { valid: false, reason: 'not_logged_in' }
+      }
+
+      // Decode JWT to check expiry
+      const tokenParts = authUser.access_token.split('.')
+      if (tokenParts.length !== 3) {
+        return { valid: false, reason: 'invalid_token' }
+      }
+
+      const payload = JSON.parse(atob(tokenParts[1]))
+      const expiry = payload.exp * 1000 // Convert to milliseconds
+      const now = Date.now()
+
+      // Check if token is expired or will expire in next 30 seconds
+      if (expiry - now < 30000) {
+        return { valid: false, reason: 'token_expired' }
+      }
+
+      return { valid: true, authUser }
+    } catch (e) {
+      console.error('Auth validation error:', e)
+      return { valid: false, reason: 'validation_error' }
+    }
+  }
+
   function showToast(message, type = 'success') {
     const existingToast = document.querySelector('.jobhunt-toast')
     if (existingToast) existingToast.remove()
@@ -424,18 +454,20 @@
     }
 
     try {
-      // Get auth user if not provided
-      let authUser = null
-      if (!userId) {
-        authUser = await getAuthUser()
-        if (!authUser) {
+      // STRICT AUTH CHECK - Verify token is valid before saving
+      const authCheck = await isAuthValid()
+      if (!authCheck.valid) {
+        if (authCheck.reason === 'token_expired') {
+          showToast('Session expired! Please login again in extension', 'error')
+        } else {
           showToast('Please login in extension first', 'error')
-          return false
         }
-        userId = authUser.id
-      } else {
-        authUser = await getAuthUser()
+        console.log('JobHunt AI: Auth check failed -', authCheck.reason)
+        return false
       }
+
+      const authUser = authCheck.authUser
+      userId = userId || authUser.id
 
       // Get organization from storage if not provided
       if (!organizationId) {
@@ -462,33 +494,34 @@
         created_at: new Date().toISOString()
       }
 
-      // 1. Save to Supabase FIRST (source of truth)
+      // Save to Supabase - THIS IS MANDATORY NOW
       const supabaseJob = await saveToSupabase(newJob, userId)
 
-      // Use Supabase ID if available, otherwise generate local ID
-      const finalJob = supabaseJob || {
-        ...newJob,
-        id: Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9)
+      // If Supabase save failed, show error and DON'T save locally
+      if (!supabaseJob) {
+        showToast('Sync failed! Please check login & try again', 'error')
+        console.log('JobHunt AI: Supabase save failed - not saving locally')
+        return false
       }
 
-      // 2. If organization selected and job saved to Supabase, also share to organization
+      // If organization selected and job saved to Supabase, also share to organization
       let orgSaved = false
       if (organizationId && supabaseJob?.id) {
         const orgResult = await saveToOrganization(supabaseJob.id, organizationId, userId)
         orgSaved = !!orgResult
       }
 
-      // 3. Cache in local storage
-      savedJobs.unshift(finalJob)
+      // Only save locally AFTER Supabase success
+      savedJobs.unshift(supabaseJob)
       await chrome.storage.local.set({ [storageKey]: savedJobs })
 
-      // 4. Notify background script and dashboard
+      // Notify background script and dashboard
       try {
         chrome.runtime.sendMessage({
           action: 'jobSaved',
-          job: finalJob,
+          job: supabaseJob,
           userId,
-          savedToSupabase: !!supabaseJob,
+          savedToSupabase: true,
           sharedToOrg: orgSaved,
           organizationId: orgSaved ? organizationId : null
         })
@@ -496,13 +529,11 @@
         // Ignore messaging errors
       }
 
-      // Show appropriate toast
+      // Show success toast
       if (orgSaved) {
         showToast('Job saved & shared to team!', 'success')
-      } else if (supabaseJob) {
-        showToast('Job saved & synced!', 'success')
       } else {
-        showToast('Job saved locally!', 'success')
+        showToast('Job saved & synced!', 'success')
       }
       return true
     } catch (error) {

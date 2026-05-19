@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "JobHunt AI",
   "version": "1.5.0",
-  "description": "Save jobs from LinkedIn, Indeed, Glassdoor, Freelancer, RemoteOK, We Work Remotely & more with one click.",
+  "description": "Save jobs from LinkedIn, Indeed, Glassdoor, Rozee.pk, Freelancer, RemoteOK, We Work Remotely & more with one click.",
   "permissions": [
     "storage",
     "activeTab",
@@ -39,6 +39,8 @@
     "https://www.weworkremotely.com/*",
     "https://www.guru.com/*",
     "https://guru.com/*",
+    "https://www.rozee.pk/*",
+    "https://rozee.pk/*",
     "http://localhost:*/*",
     "https://jobhunt-ai-eight.vercel.app/*"
   ],
@@ -181,6 +183,15 @@
         "https://guru.com/job/*"
       ],
       "js": ["content/guru.js"],
+      "css": ["content/styles.css"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://www.rozee.pk/*",
+        "https://rozee.pk/*"
+      ],
+      "js": ["content/rozee.js"],
       "css": ["content/styles.css"],
       "run_at": "document_end"
     }

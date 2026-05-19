@@ -1,9 +1,9 @@
 /**
  * Business Card Component
- * Displays a single discovered business
+ * Displays a single discovered business with status badges
  */
 
-import { useState, forwardRef } from 'react'
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   HiOutlineGlobeAlt,
@@ -21,22 +21,24 @@ import {
   HiOutlineCurrencyDollar,
 } from 'react-icons/hi'
 
-const BusinessCard = forwardRef(function BusinessCard({
+export default function BusinessCard({
   business,
   onAnalyze,
   onGeneratePitch,
   onViewDetails,
   onSkip,
   onAddToPipeline,
+  onCheckWhatsApp,
   isDark = false,
   compact = false,
-}, ref) {
+}) {
   const [isLoading, setIsLoading] = useState(false)
+  const [isCheckingWhatsApp, setIsCheckingWhatsApp] = useState(false)
 
   const score = business.opportunity_score || 0
   const scoreColor = score >= 80 ? 'text-green-500' : score >= 60 ? 'text-yellow-500' : 'text-gray-400'
   const scoreBg = score >= 80 ? 'bg-green-500/10' : score >= 60 ? 'bg-yellow-500/10' : 'bg-gray-500/10'
-  const scoreLabel = score >= 80 ? 'Hot' : score >= 60 ? 'Warm' : 'Cold'
+  const scoreLabel = score >= 80 ? '🔥 Hot' : score >= 60 ? '⚡ Warm' : '❄️ Cold'
 
   // Missing items
   const missingItems = business.whats_missing || []
@@ -55,10 +57,16 @@ const BusinessCard = forwardRef(function BusinessCard({
     setIsLoading(false)
   }
 
+  const handleCheckWhatsApp = async () => {
+    if (!business.phone || isCheckingWhatsApp) return
+    setIsCheckingWhatsApp(true)
+    await onCheckWhatsApp?.(business)
+    setIsCheckingWhatsApp(false)
+  }
+
   if (compact) {
     return (
       <motion.div
-        ref={ref}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         className={`p-3 rounded-lg border ${
@@ -84,17 +92,62 @@ const BusinessCard = forwardRef(function BusinessCard({
     )
   }
 
+  // Status flags
+  const isAnalyzed = !!business.ai_analysis || !!business.whats_missing
+  const hasPitch = !!business.pitch?.subject
+  const inPipeline = !!business.sent_to_pipeline || business.status === 'in_pipeline'
+
   return (
     <motion.div
-      ref={ref}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       className={`rounded-xl border overflow-hidden ${
-        isDark
-          ? 'bg-gray-800 border-gray-700'
-          : 'bg-white border-gray-200 shadow-sm'
+        inPipeline
+          ? isDark ? 'bg-green-900/20 border-green-700' : 'bg-green-50 border-green-300'
+          : isDark
+            ? 'bg-gray-800 border-gray-700'
+            : 'bg-white border-gray-200 shadow-sm'
       }`}
     >
+      {/* Status Bar */}
+      {(isAnalyzed || hasPitch || inPipeline) && (
+        <div className={`px-3 py-1.5 flex items-center gap-2 text-xs border-b ${
+          isDark ? 'bg-gray-900/50 border-gray-700' : 'bg-gray-50 border-gray-200'
+        }`}>
+          {isAnalyzed && (
+            <span className={`flex items-center gap-1 px-2 py-0.5 rounded-full ${
+              isDark ? 'bg-blue-500/20 text-blue-400' : 'bg-blue-100 text-blue-600'
+            }`}>
+              <HiOutlineChartBar className="w-3 h-3" />
+              Analyzed
+            </span>
+          )}
+          {hasPitch && (
+            <span className={`flex items-center gap-1 px-2 py-0.5 rounded-full ${
+              isDark ? 'bg-purple-500/20 text-purple-400' : 'bg-purple-100 text-purple-600'
+            }`}>
+              <HiOutlineMail className="w-3 h-3" />
+              Pitch Ready
+            </span>
+          )}
+          {inPipeline && (
+            <span className={`flex items-center gap-1 px-2 py-0.5 rounded-full ${
+              isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-600'
+            }`}>
+              <HiOutlineCheck className="w-3 h-3" />
+              In Pipeline
+            </span>
+          )}
+          {business.has_whatsapp && (
+            <span className={`flex items-center gap-1 px-2 py-0.5 rounded-full ${
+              isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-600'
+            }`}>
+              📱 WhatsApp
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Header */}
       <div className="p-4">
         <div className="flex items-start justify-between">
@@ -141,6 +194,32 @@ const BusinessCard = forwardRef(function BusinessCard({
             <div className={`flex items-center text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
               <HiOutlinePhone className="w-4 h-4 mr-2 flex-shrink-0" />
               <span>{business.phone}</span>
+              {/* WhatsApp Status */}
+              {business.whatsapp_checked ? (
+                business.has_whatsapp ? (
+                  <span className="ml-2 px-1.5 py-0.5 text-[10px] font-medium rounded bg-green-500/20 text-green-500">
+                    ✓ WhatsApp
+                  </span>
+                ) : (
+                  <span className="ml-2 px-1.5 py-0.5 text-[10px] font-medium rounded bg-gray-500/20 text-gray-400">
+                    ✗ No WA
+                  </span>
+                )
+              ) : onCheckWhatsApp ? (
+                <button
+                  onClick={handleCheckWhatsApp}
+                  disabled={isCheckingWhatsApp}
+                  className={`ml-2 px-1.5 py-0.5 text-[10px] font-medium rounded transition-colors ${
+                    isCheckingWhatsApp
+                      ? 'bg-gray-500/20 text-gray-400'
+                      : isDark
+                        ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30'
+                        : 'bg-green-100 text-green-600 hover:bg-green-200'
+                  }`}
+                >
+                  {isCheckingWhatsApp ? '...' : 'Check WA'}
+                </button>
+              ) : null}
             </div>
           )}
           {business.website ? (
@@ -271,6 +350,4 @@ const BusinessCard = forwardRef(function BusinessCard({
       </div>
     </motion.div>
   )
-})
-
-export default BusinessCard
+}

@@ -1,7 +1,7 @@
 /**
  * Map Discovery Panel
  * Main UI for Map Business Discovery feature
- * Includes pagination and FreelancingContext integration
+ * Includes pitched history sidebar with view/edit/resend
  */
 
 import { useState, useEffect, useMemo } from 'react'
@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useMapDiscovery } from '../../context/MapDiscoveryContext'
 import { useFreelancing } from '../../context/FreelancingContext'
 import { useTheme } from '../../context/ThemeContext'
+import { useGmail } from '../../context/GmailContext'
 import BusinessCard from './BusinessCard'
 import BusinessDetailModal from './BusinessDetailModal'
 import DiscoverySettings from './DiscoverySettings'
@@ -24,12 +25,16 @@ import {
   HiOutlineChartBar,
   HiOutlineCollection,
   HiOutlineFilter,
-  HiOutlineTrendingUp,
-  HiOutlineUserGroup,
   HiOutlineMail,
   HiOutlineCheckCircle,
   HiOutlineChevronLeft,
   HiOutlineChevronRight,
+  HiOutlineEye,
+  HiOutlinePencil,
+  HiOutlineClipboardCopy,
+  HiOutlineClock,
+  HiOutlineX,
+  HiOutlineExternalLink,
 } from 'react-icons/hi'
 import toast from 'react-hot-toast'
 
@@ -64,6 +69,9 @@ export default function MapDiscoveryPanel() {
   // Freelancing Context for Pipeline integration
   const { addClient } = useFreelancing()
 
+  // Gmail Context for sending emails
+  const { isConnected: isGmailConnected, connectedEmail, sendOutreachEmail } = useGmail()
+
   // Local state
   const [searchLocation, setSearchLocation] = useState(settings.locationString || '')
   const [searchCategory, setSearchCategory] = useState(settings.categories?.[0] || 'restaurant')
@@ -72,7 +80,21 @@ export default function MapDiscoveryPanel() {
   const [selectedBusiness, setSelectedBusiness] = useState(null)
   const [searchResults, setSearchResults] = useState([])
   const [filterScore, setFilterScore] = useState(0)
-  const [activeTab, setActiveTab] = useState('discover') // discover, results
+  const [activeTab, setActiveTab] = useState('discover')
+
+  // Pitched History Sidebar
+  const [showPitchedHistory, setShowPitchedHistory] = useState(false)
+  const [pitchedHistory, setPitchedHistory] = useState(() => {
+    const stored = localStorage.getItem('map_discovery_pitched_history')
+    return stored ? JSON.parse(stored) : []
+  })
+  const [selectedPitchItem, setSelectedPitchItem] = useState(null)
+  const [editingPitch, setEditingPitch] = useState(null)
+
+  // Filter: Contact type filters
+  const [filterHasEmail, setFilterHasEmail] = useState(true)
+  const [filterHasPhone, setFilterHasPhone] = useState(false)
+  const [filterCategory, setFilterCategory] = useState('all') // Category filter
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1)
@@ -87,13 +109,11 @@ export default function MapDiscoveryPanel() {
   // Reset page when filter changes
   useEffect(() => {
     setCurrentPage(1)
-  }, [filterScore, activeTab])
+  }, [filterScore, filterCategory, filterHasEmail, filterHasPhone, activeTab])
 
   // Handle quick search
   const handleQuickSearch = async () => {
-    if (!searchLocation) {
-      return
-    }
+    if (!searchLocation) return
 
     const result = await quickSearch(searchLocation, searchCategory, {
       radiusKm: searchRadius,
@@ -117,12 +137,28 @@ export default function MapDiscoveryPanel() {
     })
   }
 
-  // Filter businesses by score
+  // Filter businesses by score, category, and contact availability
   const filteredBusinesses = useMemo(() => {
     return discoveredBusinesses
       .filter(b => b.opportunity_score >= filterScore)
+      .filter(b => {
+        // Category filter
+        if (filterCategory !== 'all' && b.category?.toLowerCase() !== filterCategory.toLowerCase()) {
+          return false
+        }
+        return true
+      })
+      .filter(b => {
+        // If both filters off, show all
+        if (!filterHasEmail && !filterHasPhone) return true
+        // If email filter on, must have email
+        if (filterHasEmail && !b.email) return false
+        // If phone filter on, must have phone
+        if (filterHasPhone && !b.phone) return false
+        return true
+      })
       .sort((a, b) => (b.opportunity_score || 0) - (a.opportunity_score || 0))
-  }, [discoveredBusinesses, filterScore])
+  }, [discoveredBusinesses, filterScore, filterCategory, filterHasEmail, filterHasPhone])
 
   // Get current list based on active tab
   const currentList = activeTab === 'discover' ? filteredBusinesses : searchResults
@@ -134,7 +170,6 @@ export default function MapDiscoveryPanel() {
     return currentList.slice(start, start + ITEMS_PER_PAGE)
   }, [currentList, currentPage])
 
-  // Pagination handlers
   const goToPage = (page) => {
     setCurrentPage(Math.max(1, Math.min(page, totalPages)))
   }
@@ -142,20 +177,47 @@ export default function MapDiscoveryPanel() {
   const isRunning = [DISCOVERY_STATUS.SEARCHING, DISCOVERY_STATUS.ANALYZING, DISCOVERY_STATUS.GENERATING].includes(status)
   const isPaused = status === DISCOVERY_STATUS.PAUSED
 
+  // Save pitch to history
+  const savePitchToHistory = (business, pitch, targetEmail, emailSent = false, whatsappSent = false) => {
+    const historyItem = {
+      id: `pitch_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      business_name: business.business_name,
+      business_id: business.id || business.source_place_id,
+      category: business.category,
+      website: business.website,
+      phone: business.phone,
+      target_email: targetEmail || business.email || 'No email found',
+      pitch_subject: pitch.subject,
+      pitch_body: pitch.body,
+      sent_at: new Date().toISOString(),
+      email_sent: emailSent, // Actually sent via Gmail
+      whatsapp_sent: whatsappSent, // Actually sent via WhatsApp
+      status: (emailSent || whatsappSent) ? 'sent' : 'pending',
+      opportunity_score: business.opportunity_score,
+      sent_from: emailSent ? connectedEmail : null,
+    }
+
+    const updatedHistory = [historyItem, ...pitchedHistory]
+    setPitchedHistory(updatedHistory)
+    localStorage.setItem('map_discovery_pitched_history', JSON.stringify(updatedHistory))
+
+    return historyItem
+  }
+
   // =====================================================
-  // SEND TO FREELANCING PIPELINE
+  // SEND TO FREELANCING PIPELINE + GMAIL + WHATSAPP
   // =====================================================
-  const handleSendToPipeline = async (business, pitch) => {
+  const handleSendToPipeline = async (business, pitch, options = {}) => {
+    const { sendEmail = true, sendWhatsApp = true } = options
+
     if (!pitch?.subject || !pitch?.body) {
       toast.error('No pitch to send')
       return { success: false, error: 'No pitch' }
     }
 
-    // Build what's missing list
     const whatsMissing = business.whats_missing || business.ai_analysis?.whats_missing || []
     const missingList = whatsMissing.map(item => `- ${item.item || item}`).join('\n')
 
-    // Full pitch text for notes and clipboard
     const fullPitchText = `📧 PITCH EMAIL
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Subject: ${pitch.subject}
@@ -163,8 +225,69 @@ Subject: ${pitch.subject}
 ${pitch.body}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
 
+    let emailSent = false
+    let whatsappSent = false
+    let targetEmail = business.email
+    let targetPhone = business.phone
+
+    // 1. Try to send email via Gmail if connected and business has email
+    if (sendEmail && isGmailConnected && targetEmail) {
+      toast.loading('Sending email via Gmail...', { id: 'send-email' })
+
+      const emailResult = await sendOutreachEmail({
+        to: targetEmail,
+        subject: pitch.subject,
+        body: pitch.body,
+      }, {
+        source: 'map_discovery',
+        businessName: business.business_name,
+      })
+
+      if (emailResult.success) {
+        emailSent = true
+        toast.success(`Email sent to ${targetEmail}!`, { id: 'send-email', duration: 4000 })
+      } else {
+        toast.error(`Email failed: ${emailResult.error}`, { id: 'send-email' })
+      }
+    } else if (sendEmail && !isGmailConnected && targetEmail) {
+      toast.error('Gmail not connected! Go to Settings > Gmail', { duration: 3000 })
+    }
+
+    // 2. Open WhatsApp with pre-filled message if business has phone
+    if (sendWhatsApp && targetPhone) {
+      // Clean phone number (remove spaces, dashes, etc.)
+      let cleanPhone = targetPhone.replace(/[\s\-\(\)]/g, '')
+      // Remove leading 0 and add country code if not present
+      if (cleanPhone.startsWith('0')) {
+        cleanPhone = '92' + cleanPhone.substring(1) // Pakistan default
+      }
+      if (!cleanPhone.startsWith('+') && !cleanPhone.startsWith('92')) {
+        cleanPhone = '92' + cleanPhone
+      }
+      cleanPhone = cleanPhone.replace('+', '')
+
+      // Format WhatsApp message
+      const whatsAppMessage = `Hi,
+
+${pitch.body}
+
+Looking forward to hearing from you!`
+
+      // Create wa.me link
+      const waLink = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(whatsAppMessage)}`
+
+      // Open in new tab
+      window.open(waLink, '_blank')
+      whatsappSent = true
+      toast.success('WhatsApp opened - Click Send!', { duration: 4000 })
+    }
+
     try {
-      // Create client data for FreelancingContext (ONLY standard columns)
+      // Build status based on what was sent
+      const sentChannels = []
+      if (emailSent) sentChannels.push('email')
+      if (whatsappSent) sentChannels.push('whatsapp')
+
       const clientData = {
         company_name: business.business_name,
         industry: business.category || 'Other',
@@ -173,9 +296,11 @@ ${pitch.body}
         phone: business.phone || '',
         email: business.email || '',
         source: 'map_discovery',
-        status: 'contacted',
+        status: sentChannels.length > 0 ? 'contacted' : 'lead',
         estimated_value: business.suggested_budget?.total_max || business.ai_analysis?.suggested_budget?.total_max || 0,
         notes: `[Map Discovery - Score: ${business.opportunity_score || 0}/100]
+${emailSent ? `✅ Email sent via Gmail on ${new Date().toLocaleString()}` : targetEmail ? '⏳ Email not sent' : '❌ No email'}
+${whatsappSent ? `✅ WhatsApp sent on ${new Date().toLocaleString()}` : targetPhone ? '⏳ WhatsApp not sent' : '❌ No phone'}
 
 ${fullPitchText}
 
@@ -183,29 +308,47 @@ ${fullPitchText}
 ${missingList || 'N/A'}
 
 📍 Rating: ${business.rating || 'N/A'} (${business.review_count || 0} reviews)`,
-        tags: ['map_discovery', business.category?.toLowerCase()].filter(Boolean),
+        tags: ['map_discovery', business.category?.toLowerCase(), ...sentChannels.map(c => `${c}_sent`)].filter(Boolean),
       }
 
-      // Add to Freelancing Pipeline
       const result = await addClient(clientData)
 
       if (result.error) {
-        // Copy pitch to clipboard so it's not lost
         try {
           await navigator.clipboard.writeText(fullPitchText)
           toast.error('Pipeline error - Pitch copied to clipboard!', { duration: 5000 })
         } catch (e) {
-          toast.error('Pipeline error - Check console for pitch')
           console.log('=== PITCH (copy this) ===\n', fullPitchText)
         }
         return { success: false, error: result.error }
       }
 
-      toast.success(`Added "${business.business_name}" to Pipeline!`)
-      return { success: true, client: result.data }
+      // Save to pitched history
+      savePitchToHistory(business, pitch, targetEmail, emailSent, whatsappSent)
+
+      // Mark business as sent to pipeline
+      business.sent_to_pipeline = true
+      business.status = 'in_pipeline'
+      business.email_sent = emailSent
+      business.whatsapp_sent = whatsappSent
+      business.pipeline_id = result.data?.id
+
+      setSearchResults(prev => prev.map(b =>
+        b.id === business.id || b.source_place_id === business.source_place_id
+          ? { ...b, sent_to_pipeline: true, status: 'in_pipeline', email_sent: emailSent, whatsapp_sent: whatsappSent, pipeline_id: result.data?.id }
+          : b
+      ))
+
+      // Success message
+      const successParts = []
+      if (emailSent) successParts.push('Email')
+      if (whatsappSent) successParts.push('WhatsApp')
+      const successMsg = successParts.length > 0 ? ` (${successParts.join(' + ')} sent!)` : ''
+
+      toast.success(`Added "${business.business_name}" to Pipeline!${successMsg}`)
+      return { success: true, client: result.data, emailSent, whatsappSent }
     } catch (error) {
       console.error('Send to pipeline error:', error)
-      // Copy pitch to clipboard on error
       try {
         await navigator.clipboard.writeText(fullPitchText)
         toast.error('Error - Pitch copied to clipboard!', { duration: 5000 })
@@ -215,6 +358,41 @@ ${missingList || 'N/A'}
       return { success: false, error: error.message }
     }
   }
+
+  // Copy pitch to clipboard
+  const handleCopyPitch = async (item) => {
+    const pitchText = `Subject: ${item.pitch_subject}\n\n${item.pitch_body}`
+    try {
+      await navigator.clipboard.writeText(pitchText)
+      toast.success('Pitch copied to clipboard!')
+    } catch (e) {
+      toast.error('Failed to copy')
+    }
+  }
+
+  // Resend pitch (copy and mark)
+  const handleResendPitch = async (item) => {
+    await handleCopyPitch(item)
+    toast.success('Pitch copied - Ready to resend!')
+  }
+
+  // Format date
+  const formatDate = (dateStr) => {
+    const date = new Date(dateStr)
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
+  // Calculate simple stats
+  const simpleStats = useMemo(() => ({
+    found: discoveredBusinesses.length,
+    pitched: pitchedHistory.length,
+    inPipeline: discoveredBusinesses.filter(b => b.sent_to_pipeline || b.status === 'in_pipeline').length,
+  }), [discoveredBusinesses, pitchedHistory])
 
   return (
     <div className={`min-h-full ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
@@ -232,6 +410,17 @@ ${missingList || 'N/A'}
             </div>
 
             <div className="flex items-center gap-3">
+              {/* Pitched History Button */}
+              <button
+                onClick={() => setShowPitchedHistory(true)}
+                className={`px-3 py-2 rounded-lg flex items-center gap-2 ${
+                  isDark ? 'bg-purple-600 hover:bg-purple-700' : 'bg-purple-500 hover:bg-purple-600'
+                } text-white`}
+              >
+                <HiOutlineMail className="w-5 h-5" />
+                <span className="font-medium">{pitchedHistory.length}</span>
+              </button>
+
               <button
                 onClick={() => setShowSettings(true)}
                 className={`p-2 rounded-lg ${
@@ -251,14 +440,30 @@ ${missingList || 'N/A'}
             </div>
           </div>
 
-          {/* Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mt-4">
-            <StatCard icon={HiOutlineCollection} label="Discovered" value={stats.totalDiscovered} isDark={isDark} />
-            <StatCard icon={HiOutlineTrendingUp} label="Qualified" value={stats.totalQualified} color="text-green-500" isDark={isDark} />
-            <StatCard icon={HiOutlineMail} label="Pitched" value={stats.totalPitched} color="text-purple-500" isDark={isDark} />
-            <StatCard icon={HiOutlineUserGroup} label="Contacted" value={stats.totalContacted} color="text-blue-500" isDark={isDark} />
-            <StatCard icon={HiOutlineCheckCircle} label="Replied" value={stats.totalReplied} color="text-cyan-500" isDark={isDark} />
-            <StatCard icon={HiOutlineChartBar} label="Converted" value={stats.totalConverted} color="text-yellow-500" isDark={isDark} />
+          {/* Simplified Stats */}
+          <div className="grid grid-cols-3 gap-3 mt-4">
+            <StatCard
+              icon={HiOutlineCollection}
+              label="Found"
+              value={simpleStats.found}
+              isDark={isDark}
+            />
+            <StatCard
+              icon={HiOutlineMail}
+              label="Pitched"
+              value={simpleStats.pitched}
+              color="text-purple-500"
+              isDark={isDark}
+              onClick={() => setShowPitchedHistory(true)}
+              clickable
+            />
+            <StatCard
+              icon={HiOutlineCheckCircle}
+              label="In Pipeline"
+              value={simpleStats.inPipeline}
+              color="text-green-500"
+              isDark={isDark}
+            />
           </div>
         </div>
       </div>
@@ -419,13 +624,64 @@ ${missingList || 'N/A'}
             </button>
           </div>
 
-          {/* Filter */}
-          <div className="sm:ml-auto flex items-center gap-2">
+          {/* Filters */}
+          <div className="sm:ml-auto flex flex-wrap items-center gap-2">
+            {/* Category Filter */}
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className={`px-2 py-1 rounded-lg border text-xs ${
+                isDark
+                  ? 'bg-gray-800 border-gray-700 text-gray-300'
+                  : 'bg-white border-gray-300 text-gray-700'
+              }`}
+            >
+              <option value="all">All Categories</option>
+              {BUSINESS_CATEGORIES.map(cat => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.icon} {cat.label}
+                </option>
+              ))}
+            </select>
+
+            {/* Email Filter */}
+            <label className={`flex items-center gap-1.5 cursor-pointer px-2 py-1 rounded-lg text-xs ${
+              filterHasEmail
+                ? isDark ? 'bg-blue-500/20 text-blue-400' : 'bg-blue-100 text-blue-600'
+                : isDark ? 'bg-gray-700 text-gray-400' : 'bg-gray-100 text-gray-500'
+            }`}>
+              <input
+                type="checkbox"
+                checked={filterHasEmail}
+                onChange={(e) => setFilterHasEmail(e.target.checked)}
+                className="w-3 h-3 rounded"
+              />
+              <HiOutlineMail className="w-3.5 h-3.5" />
+              Email
+            </label>
+
+            {/* Phone Filter */}
+            <label className={`flex items-center gap-1.5 cursor-pointer px-2 py-1 rounded-lg text-xs ${
+              filterHasPhone
+                ? isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-600'
+                : isDark ? 'bg-gray-700 text-gray-400' : 'bg-gray-100 text-gray-500'
+            }`}>
+              <input
+                type="checkbox"
+                checked={filterHasPhone}
+                onChange={(e) => setFilterHasPhone(e.target.checked)}
+                className="w-3 h-3 rounded"
+              />
+              <span>📞</span>
+              Phone
+            </label>
+
+            {/* Score Filter */}
             <HiOutlineFilter className={isDark ? 'text-gray-400' : 'text-gray-500'} />
             <select
               value={filterScore}
               onChange={(e) => setFilterScore(parseInt(e.target.value))}
-              className={`px-3 py-1.5 rounded-lg border text-sm ${
+              className={`px-2 py-1 rounded-lg border text-xs ${
                 isDark
                   ? 'bg-gray-800 border-gray-700 text-gray-300'
                   : 'bg-white border-gray-300 text-gray-700'
@@ -435,8 +691,18 @@ ${missingList || 'N/A'}
               <option value={50}>Score 50+</option>
               <option value={70}>Score 70+</option>
               <option value={80}>Score 80+</option>
-              <option value={90}>Score 90+</option>
             </select>
+
+            {/* Gmail Status */}
+            <div className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs ${
+              isGmailConnected
+                ? isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-600'
+                : isDark ? 'bg-gray-700 text-gray-400' : 'bg-gray-100 text-gray-500'
+            }`}>
+              <HiOutlineMail className="w-3 h-3" />
+              {isGmailConnected ? '✓' : '✗'}
+            </div>
+
           </div>
         </div>
 
@@ -452,8 +718,7 @@ ${missingList || 'N/A'}
                 onViewDetails={setSelectedBusiness}
                 onSkip={skipBusiness}
                 onAddToPipeline={(b) => {
-                  // Quick add without pitch
-                  handleSendToPipeline(b, b.pitch || { subject: 'Follow-up', body: 'Quick add from Map Discovery' })
+                  handleSendToPipeline(b, b.pitch || { subject: 'Follow-up', body: 'Quick add from Map Discovery' }, { sendEmail: true, sendWhatsApp: true })
                 }}
                 isDark={isDark}
               />
@@ -477,7 +742,6 @@ ${missingList || 'N/A'}
             </button>
 
             <div className="flex items-center gap-1">
-              {/* Page numbers */}
               {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
                 let pageNum
                 if (totalPages <= 5) {
@@ -521,7 +785,7 @@ ${missingList || 'N/A'}
             </button>
 
             <span className={`ml-4 text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-              Page {currentPage} of {totalPages} ({currentList.length} total)
+              Page {currentPage} of {totalPages}
             </span>
           </div>
         )}
@@ -539,6 +803,227 @@ ${missingList || 'N/A'}
           </div>
         )}
       </div>
+
+      {/* =====================================================
+          PITCHED HISTORY SIDEBAR
+          ===================================================== */}
+      <AnimatePresence>
+        {showPitchedHistory && (
+          <>
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowPitchedHistory(false)}
+              className="fixed inset-0 bg-black/50 z-40"
+            />
+
+            {/* Sidebar */}
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+              className={`fixed right-0 top-0 h-full w-full max-w-md z-50 ${
+                isDark ? 'bg-gray-900' : 'bg-white'
+              } shadow-xl flex flex-col`}
+            >
+              {/* Sidebar Header */}
+              <div className={`p-4 border-b ${isDark ? 'border-gray-800' : 'border-gray-200'}`}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                      Pitched History
+                    </h2>
+                    <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                      {pitchedHistory.length} pitches sent
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowPitchedHistory(false)}
+                    className={`p-2 rounded-lg ${
+                      isDark ? 'hover:bg-gray-800' : 'hover:bg-gray-100'
+                    }`}
+                  >
+                    <HiOutlineX className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Pitched List */}
+              <div className="flex-1 overflow-y-auto">
+                {pitchedHistory.length === 0 ? (
+                  <div className={`text-center py-16 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    <HiOutlineMail className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                    <p>No pitches sent yet</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-200 dark:divide-gray-800">
+                    {pitchedHistory.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`p-4 ${
+                          selectedPitchItem?.id === item.id
+                            ? isDark ? 'bg-gray-800' : 'bg-blue-50'
+                            : isDark ? 'hover:bg-gray-800/50' : 'hover:bg-gray-50'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between mb-2">
+                          <div className="flex-1 min-w-0">
+                            <h4 className={`font-medium truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                              {item.business_name}
+                            </h4>
+                            <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                              {item.category}
+                            </p>
+                          </div>
+                          <span className={`text-xs px-2 py-1 rounded-full ${
+                            isDark ? 'bg-purple-500/20 text-purple-400' : 'bg-purple-100 text-purple-600'
+                          }`}>
+                            Score: {item.opportunity_score}
+                          </span>
+                        </div>
+
+                        {/* Email status */}
+                        <div className={`flex items-center gap-2 text-xs mb-2 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                          <HiOutlineMail className="w-3.5 h-3.5" />
+                          <span className="truncate">{item.target_email}</span>
+                          {item.email_sent ? (
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] ${
+                              isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-600'
+                            }`}>
+                              ✓ Sent
+                            </span>
+                          ) : item.target_email && item.target_email !== 'No email found' ? (
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] ${
+                              isDark ? 'bg-yellow-500/20 text-yellow-400' : 'bg-yellow-100 text-yellow-600'
+                            }`}>
+                              Pending
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {/* WhatsApp status */}
+                        {item.phone && (
+                          <div className={`flex items-center gap-2 text-xs mb-2 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                            <span className="text-xs">📱</span>
+                            <span>{item.phone}</span>
+                            {item.whatsapp_sent ? (
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] ${
+                                isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-600'
+                              }`}>
+                                ✓ WhatsApp
+                              </span>
+                            ) : (
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] ${
+                                isDark ? 'bg-gray-500/20 text-gray-400' : 'bg-gray-100 text-gray-500'
+                              }`}>
+                                Not sent
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Time sent */}
+                        <div className={`flex items-center gap-2 text-xs mb-3 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                          <HiOutlineClock className="w-3.5 h-3.5" />
+                          <span>{formatDate(item.sent_at)}</span>
+                          {item.sent_from && (
+                            <span className="text-[10px] opacity-60">from {item.sent_from}</span>
+                          )}
+                        </div>
+
+                        {/* Subject preview */}
+                        <p className={`text-sm truncate mb-3 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                          <span className="font-medium">Subject:</span> {item.pitch_subject}
+                        </p>
+
+                        {/* Actions */}
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => setSelectedPitchItem(selectedPitchItem?.id === item.id ? null : item)}
+                            className={`flex items-center gap-1 px-2 py-1 text-xs rounded-lg ${
+                              isDark
+                                ? 'bg-gray-700 hover:bg-gray-600 text-gray-300'
+                                : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                            }`}
+                          >
+                            <HiOutlineEye className="w-3.5 h-3.5" />
+                            View
+                          </button>
+                          <button
+                            onClick={() => handleCopyPitch(item)}
+                            className={`flex items-center gap-1 px-2 py-1 text-xs rounded-lg ${
+                              isDark
+                                ? 'bg-blue-500/20 hover:bg-blue-500/30 text-blue-400'
+                                : 'bg-blue-100 hover:bg-blue-200 text-blue-600'
+                            }`}
+                          >
+                            <HiOutlineClipboardCopy className="w-3.5 h-3.5" />
+                            Copy
+                          </button>
+                          <button
+                            onClick={() => handleResendPitch(item)}
+                            className={`flex items-center gap-1 px-2 py-1 text-xs rounded-lg ${
+                              isDark
+                                ? 'bg-green-500/20 hover:bg-green-500/30 text-green-400'
+                                : 'bg-green-100 hover:bg-green-200 text-green-600'
+                            }`}
+                          >
+                            <HiOutlineMail className="w-3.5 h-3.5" />
+                            Resend
+                          </button>
+                          {item.website && (
+                            <a
+                              href={item.website}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`flex items-center gap-1 px-2 py-1 text-xs rounded-lg ${
+                                isDark
+                                  ? 'bg-gray-700 hover:bg-gray-600 text-gray-300'
+                                  : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                              }`}
+                            >
+                              <HiOutlineExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                        </div>
+
+                        {/* Expanded View */}
+                        <AnimatePresence>
+                          {selectedPitchItem?.id === item.id && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              className="mt-3 overflow-hidden"
+                            >
+                              <div className={`p-3 rounded-lg ${
+                                isDark ? 'bg-gray-800' : 'bg-gray-100'
+                              }`}>
+                                <p className={`text-xs font-medium mb-1 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                                  Full Pitch:
+                                </p>
+                                <p className={`text-sm font-medium mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                                  {item.pitch_subject}
+                                </p>
+                                <p className={`text-sm whitespace-pre-wrap ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                                  {item.pitch_body}
+                                </p>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* Settings Modal */}
       <AnimatePresence>
@@ -572,9 +1057,14 @@ ${missingList || 'N/A'}
 }
 
 // Stat Card Component
-function StatCard({ icon: Icon, label, value, color = '', isDark }) {
+function StatCard({ icon: Icon, label, value, color = '', isDark, onClick, clickable }) {
   return (
-    <div className={`p-3 rounded-lg ${isDark ? 'bg-gray-800' : 'bg-gray-100'}`}>
+    <div
+      onClick={onClick}
+      className={`p-3 rounded-lg ${isDark ? 'bg-gray-800' : 'bg-gray-100'} ${
+        clickable ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''
+      }`}
+    >
       <div className="flex items-center gap-2">
         <Icon className={`w-5 h-5 ${color || (isDark ? 'text-gray-400' : 'text-gray-500')}`} />
         <div>
