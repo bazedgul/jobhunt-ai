@@ -262,27 +262,27 @@ function calculateSalaryRange(profile) {
 
 ### NEW FILES CREATED: ✅
 
-1. **`src/pages/SuccessPredictorPage.jsx`** ✅
+1. **`dashboard/src/pages/SuccessPredictorPage.jsx`** ✅
    - Main page component
    - Job selector dropdown
    - Score visualization with progress bars
-   - AI recommendations with Groq integration
+   - AI recommendations with aiClient integration
 
-2. **`src/pages/SalaryIntelligencePage.jsx`** ✅
+2. **`dashboard/src/pages/SalaryIntelligencePage.jsx`** ✅
    - Salary range calculator with visualization
    - Negotiation assistant
    - Offer analyzer with verdict
    - AI-powered negotiation script generator
    - Top paying companies table
 
-3. **`src/services/successPredictorService.js`** ✅
+3. **`dashboard/src/services/successPredictorService.js`** ✅
    - `calculateSuccessScore(job, userProfile)` - Main scoring function
    - `extractJobSkills(description)` - Extract skills from job description
    - `extractExperienceRequirement(description)` - Parse experience needs
    - `calculateSkillsMatch()`, `calculateExperienceMatch()`, etc.
-   - `getAIRecommendations(job, scores)` - Generate improvement tips via Groq
+   - `getAIRecommendations(job, scores)` - Generate improvement tips via AI
 
-4. **`src/services/salaryIntelligenceService.js`** ✅
+4. **`dashboard/src/services/salaryIntelligenceService.js`** ✅
    - `calculateSalaryRange(profile)` - Estimate salary range
    - `analyzeOffer(offer, marketData)` - Compare offer to market
    - `generateNegotiationScript(offer, targetSalary)` - AI negotiation help
@@ -291,11 +291,11 @@ function calculateSalaryRange(profile) {
 
 ### MODIFIED FILES: ✅
 
-1. **`src/components/Sidebar.jsx`** ✅
+1. **`dashboard/src/components/Sidebar.jsx`** ✅
    - Added "Success Predictor" menu item under AI Tools
    - Added "Salary Intelligence" menu item under AI Tools
 
-2. **`src/App.jsx`** ✅
+2. **`dashboard/src/App.jsx`** ✅
    - Added lazy imports for new pages
    - Added tab titles for new pages
    - Added rendering conditions for new pages
@@ -366,6 +366,8 @@ const {
 ---
 
 ## AI Integration
+
+Uses `aiChat` from `lib/ai/aiClient.js` - supports Groq, OpenAI, Gemini, and other providers with auto-fallback.
 
 ### Success Predictor AI Prompt:
 ```
