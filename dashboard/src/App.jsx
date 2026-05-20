@@ -65,6 +65,8 @@ const IntentWatchlistPage = lazy(() => import('./pages/IntentWatchlistPage'))
 const AIOutreachPage = lazy(() => import('./pages/AIOutreachPage'))
 const FreelancePlatformPage = lazy(() => import('./pages/FreelancePlatformPage'))
 const MapDiscoveryPage = lazy(() => import('./pages/MapDiscoveryPage'))
+const SuccessPredictorPage = lazy(() => import('./pages/SuccessPredictorPage'))
+const SalaryIntelligencePage = lazy(() => import('./pages/SalaryIntelligencePage'))
 
 // Auth Components
 import AuthPage from './components/AuthPage'
@@ -238,6 +240,8 @@ function AppContent() {
       intentWatchlist: 'Intent Watchlist',
       aiOutreach: 'AI Outreach Agent',
       freelancePlatformAgent: 'Freelance Platform Agent',
+      successPredictor: 'Success Predictor',
+      salaryIntelligence: 'Salary Intelligence',
     }
     return titles[activeTab] || 'Dashboard'
   }
@@ -523,6 +527,20 @@ function AppContent() {
                   <MapDiscoveryPage setActiveTab={setActiveTab} />
                 </Suspense>
               </ProtectedRoute>
+            )}
+
+            {/* Success Predictor Page - Lazy Loaded */}
+            {activeTab === 'successPredictor' && (
+              <Suspense fallback={<PageLoader />}>
+                <SuccessPredictorPage />
+              </Suspense>
+            )}
+
+            {/* Salary Intelligence Page - Lazy Loaded */}
+            {activeTab === 'salaryIntelligence' && (
+              <Suspense fallback={<PageLoader />}>
+                <SalaryIntelligencePage />
+              </Suspense>
             )}
 
             {/* Invite Accept Page - shown when there's an invite token */}
