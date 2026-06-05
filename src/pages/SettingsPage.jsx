@@ -4,6 +4,7 @@ import SettingsSection from '../components/common/SettingsSection'
 import TwoFactorSetup from '../components/TwoFactorSetup'
 import ProfileSettings from '../components/ProfileSettings'
 import GmailSettings from '../components/gmail/GmailSettings'
+import { authApi } from '../lib/supabase'
 
 function SettingsPage({
   user,
@@ -21,6 +22,54 @@ function SettingsPage({
   const { isDark, toggleTheme, scheduleSettings, updateSchedule } = useTheme()
   const [show2FAModal, setShow2FAModal] = useState(false)
   const [activeSection, setActiveSection] = useState('profile') // 'profile' or 'app'
+
+  // Extension password state
+  const [extensionPassword, setExtensionPassword] = useState('')
+  const [extensionPasswordConfirm, setExtensionPasswordConfirm] = useState('')
+  const [showExtensionPassword, setShowExtensionPassword] = useState(false)
+  const [savingExtensionPassword, setSavingExtensionPassword] = useState(false)
+  const [extensionPasswordError, setExtensionPasswordError] = useState('')
+  const [extensionPasswordSuccess, setExtensionPasswordSuccess] = useState(false)
+
+  // Set extension password handler
+  const handleSetExtensionPassword = async () => {
+    setExtensionPasswordError('')
+    setExtensionPasswordSuccess(false)
+
+    if (!extensionPassword) {
+      setExtensionPasswordError('Password is required')
+      return
+    }
+
+    if (extensionPassword.length < 6) {
+      setExtensionPasswordError('Password must be at least 6 characters')
+      return
+    }
+
+    if (extensionPassword !== extensionPasswordConfirm) {
+      setExtensionPasswordError('Passwords do not match')
+      return
+    }
+
+    setSavingExtensionPassword(true)
+
+    try {
+      const { error } = await authApi.updatePassword(extensionPassword)
+
+      if (error) {
+        setExtensionPasswordError(error.message || 'Failed to set password')
+      } else {
+        setExtensionPasswordSuccess(true)
+        setExtensionPassword('')
+        setExtensionPasswordConfirm('')
+        setTimeout(() => setExtensionPasswordSuccess(false), 5000)
+      }
+    } catch (err) {
+      setExtensionPasswordError('Failed to set password. Please try again.')
+    } finally {
+      setSavingExtensionPassword(false)
+    }
+  }
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
@@ -119,6 +168,81 @@ function SettingsPage({
                   Protect your account by requiring a verification code in addition to your password when signing in.
                 </p>
               </div>
+            </div>
+          </SettingsSection>
+
+          {/* Chrome Extension Login */}
+          <SettingsSection title="Chrome Extension Login" icon="🧩">
+            <div className="pt-3 space-y-4">
+              <div className={`p-3 rounded-lg ${isDark ? 'bg-neon-cyan/10 border border-neon-cyan/20' : 'bg-cyan-50 border border-cyan-200'}`}>
+                <p className={`text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                  <strong>Google OAuth Users:</strong> If you signed up with Google, set a password here to login to the Chrome extension.
+                  Use your email (<strong>{user?.email}</strong>) and this password.
+                </p>
+              </div>
+
+              {extensionPasswordSuccess && (
+                <div className={`p-3 rounded-lg flex items-center gap-2 ${isDark ? 'bg-green-500/10 border border-green-500/20' : 'bg-green-50 border border-green-200'}`}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-green-500">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                    <polyline points="22 4 12 14.01 9 11.01"/>
+                  </svg>
+                  <p className={`text-sm ${isDark ? 'text-green-400' : 'text-green-700'}`}>
+                    Password set successfully! You can now login to the extension.
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <label className={`block text-sm mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>New Extension Password</label>
+                <div className="relative">
+                  <input
+                    type={showExtensionPassword ? 'text' : 'password'}
+                    value={extensionPassword}
+                    onChange={(e) => { setExtensionPassword(e.target.value); setExtensionPasswordError('') }}
+                    placeholder="Enter password (min 6 characters)"
+                    className={`w-full px-3 py-2 pr-10 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${extensionPasswordError ? 'border-red-500' : ''} ${isDark ? 'bg-white/5 border-white/10 text-white placeholder-gray-500' : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'}`}
+                  />
+                  <button type="button" onClick={() => setShowExtensionPassword(!showExtensionPassword)} className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded ${isDark ? 'hover:bg-white/10 text-gray-400' : 'hover:bg-gray-200 text-gray-500'}`}>
+                    {showExtensionPassword ? (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    ) : (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className={`block text-sm mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>Confirm Password</label>
+                <input
+                  type={showExtensionPassword ? 'text' : 'password'}
+                  value={extensionPasswordConfirm}
+                  onChange={(e) => { setExtensionPasswordConfirm(e.target.value); setExtensionPasswordError('') }}
+                  placeholder="Confirm password"
+                  className={`w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-neon-cyan/50 ${extensionPasswordError ? 'border-red-500' : ''} ${isDark ? 'bg-white/5 border-white/10 text-white placeholder-gray-500' : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'}`}
+                />
+              </div>
+
+              {extensionPasswordError && (
+                <p className="text-red-500 text-sm flex items-center gap-1">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                  {extensionPasswordError}
+                </p>
+              )}
+
+              <button onClick={handleSetExtensionPassword} disabled={savingExtensionPassword || !extensionPassword} className="w-full py-2.5 bg-neon-cyan text-dark-900 rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+                {savingExtensionPassword ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>
+                )}
+                {savingExtensionPassword ? 'Setting Password...' : 'Set Extension Password'}
+              </button>
+
+              <p className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                This password is only for the Chrome extension login. If you signed up with email/password, you can use your existing password.
+              </p>
             </div>
           </SettingsSection>
 
