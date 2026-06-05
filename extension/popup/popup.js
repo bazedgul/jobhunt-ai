@@ -868,6 +868,137 @@ function setupEventListeners(authUser) {
     }
   })
 
+  // Settings button - Open modal
+  document.getElementById('settingsBtn').addEventListener('click', () => {
+    document.getElementById('settingsModal').classList.remove('hidden')
+  })
+
+  // Close settings modal
+  document.getElementById('closeSettingsModal').addEventListener('click', () => {
+    document.getElementById('settingsModal').classList.add('hidden')
+    resetPasswordForm()
+  })
+
+  // Close modal when clicking backdrop
+  document.querySelector('.modal-backdrop').addEventListener('click', () => {
+    document.getElementById('settingsModal').classList.add('hidden')
+    resetPasswordForm()
+  })
+
+  // Change password form
+  document.getElementById('changePasswordForm').addEventListener('submit', async (e) => {
+    e.preventDefault()
+
+    const currentPassword = document.getElementById('currentPassword').value
+    const newPassword = document.getElementById('newPassword').value
+    const confirmPassword = document.getElementById('confirmPassword').value
+    const errorDiv = document.getElementById('passwordError')
+    const successDiv = document.getElementById('passwordSuccess')
+    const btn = document.getElementById('changePasswordBtn')
+
+    errorDiv.classList.add('hidden')
+    successDiv.classList.add('hidden')
+
+    // Validate passwords match
+    if (newPassword !== confirmPassword) {
+      errorDiv.textContent = 'New passwords do not match'
+      errorDiv.classList.remove('hidden')
+      return
+    }
+
+    // Validate password length
+    if (newPassword.length < 6) {
+      errorDiv.textContent = 'Password must be at least 6 characters'
+      errorDiv.classList.remove('hidden')
+      return
+    }
+
+    btn.disabled = true
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> Updating...'
+
+    try {
+      const { SUPABASE_URL, SUPABASE_ANON_KEY } = await getConfig()
+
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+        throw new Error('Config missing')
+      }
+
+      // First verify current password by re-authenticating
+      const verifyResponse = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_ANON_KEY
+        },
+        body: JSON.stringify({
+          email: authUser.email,
+          password: currentPassword
+        })
+      })
+
+      if (!verifyResponse.ok) {
+        errorDiv.textContent = 'Current password is incorrect'
+        errorDiv.classList.remove('hidden')
+        resetPasswordBtn()
+        return
+      }
+
+      // Update password using the user's access token
+      const updateResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authUser.access_token}`,
+          'apikey': SUPABASE_ANON_KEY
+        },
+        body: JSON.stringify({
+          password: newPassword
+        })
+      })
+
+      if (!updateResponse.ok) {
+        const errorData = await updateResponse.json()
+        throw new Error(errorData.error_description || errorData.msg || 'Failed to update password')
+      }
+
+      // Success
+      successDiv.textContent = 'Password updated successfully!'
+      successDiv.classList.remove('hidden')
+      document.getElementById('currentPassword').value = ''
+      document.getElementById('newPassword').value = ''
+      document.getElementById('confirmPassword').value = ''
+
+      resetPasswordBtn()
+
+      // Close modal after 2 seconds
+      setTimeout(() => {
+        document.getElementById('settingsModal').classList.add('hidden')
+        resetPasswordForm()
+      }, 2000)
+
+    } catch (error) {
+      console.error('Password update error:', error)
+      errorDiv.textContent = error.message || 'Failed to update password. Please try again.'
+      errorDiv.classList.remove('hidden')
+      resetPasswordBtn()
+    }
+
+    function resetPasswordBtn() {
+      btn.disabled = false
+      btn.innerHTML = 'Update Password'
+    }
+  })
+
+  function resetPasswordForm() {
+    document.getElementById('currentPassword').value = ''
+    document.getElementById('newPassword').value = ''
+    document.getElementById('confirmPassword').value = ''
+    document.getElementById('passwordError').classList.add('hidden')
+    document.getElementById('passwordSuccess').classList.add('hidden')
+    document.getElementById('changePasswordBtn').disabled = false
+    document.getElementById('changePasswordBtn').innerHTML = 'Update Password'
+  }
+
   // Sync button
   document.getElementById('syncBtn').addEventListener('click', async () => {
     const btn = document.getElementById('syncBtn')
