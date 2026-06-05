@@ -185,6 +185,47 @@ export const AuthProvider = ({ children }) => {
 
       if (error) throw error
 
+      // Check if MFA is enabled
+      const { data: factorsData } = await supabase.auth.mfa.listFactors()
+      const totpFactor = factorsData?.totp?.[0]
+
+      if (totpFactor) {
+        // MFA is enabled, return flag to prompt for code
+        return {
+          data,
+          error: null,
+          mfaRequired: true,
+          factorId: totpFactor.id
+        }
+      }
+
+      return { data, error: null, mfaRequired: false }
+    } catch (error) {
+      return { data: null, error }
+    }
+  }
+
+  // Verify MFA code
+  const verifyMFA = async (factorId, code) => {
+    if (!supabase) {
+      return { error: { message: 'Supabase not configured' } }
+    }
+
+    try {
+      const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({
+        factorId
+      })
+
+      if (challengeError) throw challengeError
+
+      const { data, error } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: challengeData.id,
+        code
+      })
+
+      if (error) throw error
+
       return { data, error: null }
     } catch (error) {
       return { data: null, error }
@@ -277,6 +318,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     signUp,
     signIn,
+    verifyMFA,
     signInWithGoogle,
     signOut,
     resetPassword,

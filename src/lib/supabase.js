@@ -369,7 +369,46 @@ export const authApi = {
       password
     })
 
-    return { data, error }
+    // Check if MFA is required
+    if (data?.user && !error) {
+      const { data: factorsData } = await supabase.auth.mfa.listFactors()
+      const totpFactor = factorsData?.totp?.[0]
+
+      if (totpFactor) {
+        // MFA is enabled, return flag to prompt for code
+        return {
+          data,
+          error: null,
+          mfaRequired: true,
+          factorId: totpFactor.id
+        }
+      }
+    }
+
+    return { data, error, mfaRequired: false }
+  },
+
+  // Verify MFA code
+  async verifyMFA(factorId, code) {
+    if (!supabase) return { error: { message: 'Supabase not configured' } }
+
+    try {
+      const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({
+        factorId
+      })
+
+      if (challengeError) return { error: challengeError }
+
+      const { data, error } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: challengeData.id,
+        code
+      })
+
+      return { data, error }
+    } catch (err) {
+      return { error: { message: 'MFA verification failed' } }
+    }
   },
 
   // Sign out
