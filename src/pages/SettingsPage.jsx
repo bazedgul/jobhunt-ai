@@ -57,7 +57,12 @@ function SettingsPage({
       const { error } = await authApi.updatePassword(extensionPassword)
 
       if (error) {
-        setExtensionPasswordError(error.message || 'Failed to set password')
+        // Handle MFA/2FA required error
+        if (error.message?.includes('AAL2') || error.message?.includes('MFA')) {
+          setExtensionPasswordError('2FA is enabled. Please disable 2FA temporarily in Security settings, set your extension password, then re-enable 2FA.')
+        } else {
+          setExtensionPasswordError(error.message || 'Failed to set password')
+        }
       } else {
         setExtensionPasswordSuccess(true)
         setExtensionPassword('')
@@ -65,7 +70,12 @@ function SettingsPage({
         setTimeout(() => setExtensionPasswordSuccess(false), 5000)
       }
     } catch (err) {
-      setExtensionPasswordError('Failed to set password. Please try again.')
+      const errMsg = err?.message || ''
+      if (errMsg.includes('AAL2') || errMsg.includes('MFA')) {
+        setExtensionPasswordError('2FA is enabled. Please disable 2FA temporarily in Security settings, set your extension password, then re-enable 2FA.')
+      } else {
+        setExtensionPasswordError('Failed to set password. Please try again.')
+      }
     } finally {
       setSavingExtensionPassword(false)
     }
