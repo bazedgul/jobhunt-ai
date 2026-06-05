@@ -32,6 +32,9 @@ export { default as FreelancingAnalyticsPage } from './FreelancingAnalyticsPage'
 // Recruiter Outreach
 export { default as RecruiterOutreachPage } from './RecruiterOutreachPage'
 
+// Intent Prediction Phase 2 - AI Outreach
+export { default as AIOutreachPage } from './AIOutreachPage'
+
 // Re-export from components (these will be moved later)
 export { default as SkillGapPage } from '../components/SkillGapPage'
 export { default as MarketInsightsPage } from '../components/MarketInsightsPage'
