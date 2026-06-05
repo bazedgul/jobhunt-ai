@@ -16,6 +16,10 @@ export const AuthProvider = ({ children }) => {
   const [userRole, setUserRole] = useState(null)
   const [loading, setLoading] = useState(true)
 
+  // MFA state for post-OAuth verification
+  const [mfaPending, setMfaPending] = useState(false)
+  const [mfaFactorId, setMfaFactorId] = useState(null)
+
   // Check if user is super admin (by role or email)
   const isSuperAdmin = userRole === 'super_admin' || user?.email === 'bazedmmii@gmail.com'
 
@@ -81,6 +85,26 @@ export const AuthProvider = ({ children }) => {
           setUser(session.user)
           // Clean up URL after successful OAuth login
           cleanupAuthUrl()
+
+          // Check if MFA is enabled and needs verification (for OAuth logins)
+          try {
+            const { data: factorsData } = await supabase.auth.mfa.listFactors()
+            const totpFactor = factorsData?.totp?.[0]
+
+            if (totpFactor) {
+              // Check current assurance level
+              const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+
+              if (aalData?.currentLevel !== 'aal2') {
+                // MFA is enabled but not verified yet
+                setMfaPending(true)
+                setMfaFactorId(totpFactor.id)
+              }
+            }
+          } catch (mfaErr) {
+            console.log('MFA check skipped:', mfaErr)
+          }
+
           // Check super admin by email first (non-blocking role fetch)
           if (session.user.email === 'bazedmmii@gmail.com') {
             setUserRole('super_admin')
@@ -311,6 +335,20 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
+  // Complete MFA verification (for post-OAuth flow)
+  const completeMFAVerification = async (code) => {
+    if (!mfaFactorId) return { error: { message: 'No MFA factor found' } }
+
+    const result = await verifyMFA(mfaFactorId, code)
+
+    if (!result.error) {
+      setMfaPending(false)
+      setMfaFactorId(null)
+    }
+
+    return result
+  }
+
   const value = {
     user,
     userRole,
@@ -319,11 +357,14 @@ export const AuthProvider = ({ children }) => {
     signUp,
     signIn,
     verifyMFA,
+    completeMFAVerification,
+    mfaPending,
+    mfaFactorId,
     signInWithGoogle,
     signOut,
     resetPassword,
     updatePassword,
-    isAuthenticated: !!user
+    isAuthenticated: !!user && !mfaPending
   }
 
   return (

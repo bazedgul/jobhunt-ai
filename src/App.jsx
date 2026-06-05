@@ -562,11 +562,16 @@ function AppContent() {
 // Auth Wrapper Component
 // ============================================
 function AuthWrapper() {
-  const { user, loading } = useAuth()
+  const { user, loading, mfaPending, completeMFAVerification } = useAuth()
   const { isDark } = useTheme()
   const [authView, setAuthView] = useState('landing') // 'landing', 'login', 'forgot'
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [onboardingChecked, setOnboardingChecked] = useState(false)
+
+  // MFA verification state
+  const [mfaCode, setMfaCode] = useState('')
+  const [mfaError, setMfaError] = useState('')
+  const [mfaLoading, setMfaLoading] = useState(false)
 
   // Check if user needs onboarding
   useEffect(() => {
@@ -659,6 +664,91 @@ function AuthWrapper() {
     }
     // Show Landing Page by default
     return <LandingPage onGetStarted={(type) => setAuthView('login')} />
+  }
+
+  // MFA verification required (for OAuth users with 2FA enabled)
+  if (mfaPending) {
+    const handleMFAVerify = async (e) => {
+      e.preventDefault()
+      setMfaError('')
+      setMfaLoading(true)
+
+      if (!mfaCode || mfaCode.length !== 6) {
+        setMfaError('Please enter a valid 6-digit code')
+        setMfaLoading(false)
+        return
+      }
+
+      const { error } = await completeMFAVerification(mfaCode)
+
+      if (error) {
+        setMfaError(error.message || 'Invalid verification code')
+        setMfaCode('')
+      }
+
+      setMfaLoading(false)
+    }
+
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 ${isDark ? 'bg-dark-900' : 'bg-light-100'}`}>
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-md"
+        >
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold">
+              <span className={isDark ? 'text-white' : 'text-gray-900'}>JobHunt</span>
+              <span className="text-neon-cyan">AI</span>
+            </h1>
+          </div>
+
+          <div className={`rounded-2xl p-8 border backdrop-blur-xl ${isDark ? 'bg-white/[0.02] border-white/5' : 'bg-white border-black/5 shadow-lg'}`}>
+            <h2 className={`text-xl font-semibold mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+              Two-Factor Authentication
+            </h2>
+            <p className={`text-sm mb-6 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+              Enter the 6-digit code from your authenticator app to continue
+            </p>
+
+            <form onSubmit={handleMFAVerify} className="space-y-4">
+              <div>
+                <input
+                  type="text"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000"
+                  maxLength={6}
+                  autoFocus
+                  className={`w-full px-4 py-3 border rounded-lg text-center text-2xl tracking-widest font-mono placeholder-gray-500 focus:border-neon-cyan/50 focus:outline-none focus:ring-1 focus:ring-neon-cyan/50 ${isDark ? 'bg-white/5 border-white/10 text-white' : 'bg-gray-50 border-gray-200 text-gray-900'}`}
+                />
+              </div>
+
+              {mfaError && (
+                <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
+                  {mfaError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={mfaLoading || mfaCode.length !== 6}
+                className={`w-full py-3 font-medium rounded-lg transition-all disabled:opacity-50 flex items-center justify-center gap-2 ${isDark ? 'bg-white text-dark-900 hover:bg-gray-100' : 'bg-gray-900 text-white hover:bg-gray-800'}`}
+              >
+                {mfaLoading ? (
+                  <>
+                    <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                    Verifying...
+                  </>
+                ) : (
+                  'Verify & Continue'
+                )}
+              </button>
+            </form>
+          </div>
+        </motion.div>
+      </div>
+    )
   }
 
   // Show onboarding for new users
