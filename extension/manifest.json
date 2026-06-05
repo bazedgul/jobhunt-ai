@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "JobHunt AI",
-  "version": "1.5.0",
-  "description": "Save jobs from LinkedIn, Indeed, Glassdoor, Freelancer, RemoteOK, We Work Remotely & more with one click.",
+  "version": "1.6.0",
+  "description": "Save jobs from LinkedIn, Indeed, Glassdoor, Rozee.pk, Freelancer, RemoteOK, We Work Remotely & more with one click.",
   "permissions": [
     "storage",
     "activeTab",
