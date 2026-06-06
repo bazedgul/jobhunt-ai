@@ -1,24 +1,20 @@
 /**
  * AI Resume Parser
  *
- * Uses Groq AI to extract structured data from resumes
+ * Uses multiple AI providers with automatic fallback for resume parsing
  * Production-ready with timeouts and error handling
  */
 
-import { fetchWithTimeout } from './utils/fetchWithTimeout'
-
-const GROQ_API_KEY = import.meta.env.VITE_GROQ_API_KEY || ''
-const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
+import { generateJSON, isAIConfigured, getAvailableProviders } from './aiProviders'
 
 // Timeouts
-const AI_TIMEOUT = 45000 // 45 seconds for AI calls
 const PDF_LOAD_TIMEOUT = 15000 // 15 seconds for PDF.js CDN
 
 /**
  * Check if parser is configured
  */
 export const isParserConfigured = () => {
-  return Boolean(GROQ_API_KEY)
+  return isAIConfigured()
 }
 
 /**
@@ -108,11 +104,11 @@ export const extractTextFromFile = async (file) => {
 }
 
 /**
- * Parse resume text using AI
+ * Parse resume text using AI (multi-provider with automatic fallback)
  */
 export const parseResumeWithAI = async (resumeText) => {
-  if (!GROQ_API_KEY) {
-    throw new Error('Groq API key not configured')
+  if (!isAIConfigured()) {
+    throw new Error('No AI providers configured. Add API keys to .env file.')
   }
 
   const systemPrompt = `You are an expert resume parser. Extract structured information from the resume text provided.
@@ -194,40 +190,18 @@ For experience level:
 If information is not found, use null or empty arrays.`
 
   try {
-    const response = await fetchWithTimeout(GROQ_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: `Parse this resume:\n\n${resumeText}` }
-        ],
-        temperature: 0.1,
-        max_tokens: 4000,
-        response_format: { type: 'json_object' },
-      }),
-    }, AI_TIMEOUT)
+    console.log('[Resume Parser] Starting with providers:', getAvailableProviders().join(', '))
 
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}))
-      throw new Error(error.error?.message || `AI API error: ${response.status}`)
-    }
+    const result = await generateJSON(
+      `Parse this resume:\n\n${resumeText}`,
+      systemPrompt,
+      { timeout: 60000, temperature: 0.1 }
+    )
 
-    const data = await response.json()
-    const content = data.choices[0]?.message?.content
-
-    if (!content) {
-      throw new Error('No response from AI')
-    }
-
-    return JSON.parse(content)
+    return result
   } catch (error) {
     console.error('Error parsing resume:', error)
-    if (error.message.includes('timed out')) {
+    if (error.message.includes('timeout')) {
       throw new Error('AI is taking too long. Please try again.')
     }
     throw error
@@ -238,8 +212,8 @@ If information is not found, use null or empty arrays.`
  * Analyze resume and generate improvement suggestions
  */
 export const analyzeResumeQuality = async (parsedResume) => {
-  if (!GROQ_API_KEY) {
-    throw new Error('Groq API key not configured')
+  if (!isAIConfigured()) {
+    throw new Error('No AI providers configured')
   }
 
   const systemPrompt = `You are an expert resume reviewer. Analyze the parsed resume data and provide actionable feedback.
@@ -270,38 +244,13 @@ Return a JSON object with this structure:
 }`
 
   try {
-    const response = await fetchWithTimeout(GROQ_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: `Analyze this resume:\n\n${JSON.stringify(parsedResume, null, 2)}` }
-        ],
-        temperature: 0.3,
-        max_tokens: 2000,
-        response_format: { type: 'json_object' },
-      }),
-    }, AI_TIMEOUT)
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}))
-      throw new Error(error.error?.message || 'Failed to analyze resume')
-    }
-
-    const data = await response.json()
-    const content = data.choices[0]?.message?.content
-
-    return JSON.parse(content)
+    return await generateJSON(
+      `Analyze this resume:\n\n${JSON.stringify(parsedResume, null, 2)}`,
+      systemPrompt,
+      { timeout: 45000, temperature: 0.3 }
+    )
   } catch (error) {
     console.error('Error analyzing resume:', error)
-    if (error.message.includes('timed out')) {
-      throw new Error('Analysis is taking too long. Please try again.')
-    }
     throw error
   }
 }
@@ -310,8 +259,8 @@ Return a JSON object with this structure:
  * Match resume skills against job requirements
  */
 export const matchResumeToJob = async (parsedResume, jobDescription) => {
-  if (!GROQ_API_KEY) {
-    throw new Error('Groq API key not configured')
+  if (!isAIConfigured()) {
+    throw new Error('No AI providers configured')
   }
 
   const systemPrompt = `You are an expert job matching analyst. Compare the resume against the job requirements.
@@ -358,41 +307,13 @@ Return a JSON object with this structure:
 }`
 
   try {
-    const response = await fetchWithTimeout(GROQ_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          {
-            role: 'user',
-            content: `Resume:\n${JSON.stringify(parsedResume, null, 2)}\n\nJob Description:\n${jobDescription}`
-          }
-        ],
-        temperature: 0.2,
-        max_tokens: 3000,
-        response_format: { type: 'json_object' },
-      }),
-    }, AI_TIMEOUT)
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}))
-      throw new Error(error.error?.message || 'Failed to match resume to job')
-    }
-
-    const data = await response.json()
-    const content = data.choices[0]?.message?.content
-
-    return JSON.parse(content)
+    return await generateJSON(
+      `Resume:\n${JSON.stringify(parsedResume, null, 2)}\n\nJob Description:\n${jobDescription}`,
+      systemPrompt,
+      { timeout: 45000, temperature: 0.2 }
+    )
   } catch (error) {
     console.error('Error matching resume to job:', error)
-    if (error.message.includes('timed out')) {
-      throw new Error('Matching is taking too long. Please try again.')
-    }
     throw error
   }
 }
@@ -401,8 +322,8 @@ Return a JSON object with this structure:
  * Generate skill gap analysis
  */
 export const generateSkillGapAnalysis = async (currentSkills, targetRole, marketData = null) => {
-  if (!GROQ_API_KEY) {
-    throw new Error('Groq API key not configured')
+  if (!isAIConfigured()) {
+    throw new Error('No AI providers configured')
   }
 
   const systemPrompt = `You are a career development expert. Analyze the skill gap between current skills and target role requirements.
@@ -471,41 +392,13 @@ Return a JSON object with this structure:
 }`
 
   try {
-    const response = await fetchWithTimeout(GROQ_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          {
-            role: 'user',
-            content: `Current Skills: ${JSON.stringify(currentSkills)}\n\nTarget Role: ${targetRole}\n\n${marketData ? `Market Data: ${JSON.stringify(marketData)}` : ''}`
-          }
-        ],
-        temperature: 0.3,
-        max_tokens: 4000,
-        response_format: { type: 'json_object' },
-      }),
-    }, AI_TIMEOUT)
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}))
-      throw new Error(error.error?.message || 'Failed to generate skill gap analysis')
-    }
-
-    const data = await response.json()
-    const content = data.choices[0]?.message?.content
-
-    return JSON.parse(content)
+    return await generateJSON(
+      `Current Skills: ${JSON.stringify(currentSkills)}\n\nTarget Role: ${targetRole}\n\n${marketData ? `Market Data: ${JSON.stringify(marketData)}` : ''}`,
+      systemPrompt,
+      { timeout: 60000, temperature: 0.3 }
+    )
   } catch (error) {
     console.error('Error generating skill gap analysis:', error)
-    if (error.message.includes('timed out')) {
-      throw new Error('Analysis is taking too long. Please try again.')
-    }
     throw error
   }
 }

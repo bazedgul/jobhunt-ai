@@ -166,8 +166,30 @@ CREATE TRIGGER on_auth_user_created
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
+// Create Supabase client with proper auth configuration
 export const supabase = supabaseUrl && supabaseAnonKey
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        // Use localStorage for session persistence
+        storage: typeof window !== 'undefined' ? window.localStorage : undefined,
+        // Auto-refresh tokens
+        autoRefreshToken: true,
+        // Persist session
+        persistSession: true,
+        // Detect session from URL (handles OAuth callback)
+        detectSessionInUrl: true,
+        // Flow type for OAuth
+        flowType: 'pkce',
+        // Use a unique storage key to avoid conflicts
+        storageKey: 'jobhunt-ai-auth',
+      },
+      // Global options
+      global: {
+        headers: {
+          'x-client-info': 'jobhunt-ai',
+        },
+      },
+    })
   : null
 
 export const isSupabaseConfigured = () => supabase !== null

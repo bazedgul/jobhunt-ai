@@ -62,17 +62,60 @@ export const AuthProvider = ({ children }) => {
 
     // Clean up OAuth tokens from URL (after Google/OAuth login)
     const cleanupAuthUrl = () => {
+      // Clean up hash tokens (implicit flow)
       if (window.location.hash && window.location.hash.includes('access_token')) {
-        // Remove the hash from URL without page reload
-        const cleanUrl = window.location.pathname + window.location.search
+        const cleanUrl = window.location.pathname
         window.history.replaceState(null, '', cleanUrl || '/')
+      }
+      // Clean up code parameter (PKCE flow)
+      if (window.location.search && window.location.search.includes('code=')) {
+        window.history.replaceState(null, '', window.location.pathname || '/')
       }
     }
 
     // Get initial session
     const initAuth = async () => {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession()
+        // Check if this is an OAuth callback with code
+        const urlParams = new URLSearchParams(window.location.search)
+        const code = urlParams.get('code')
+        const errorParam = urlParams.get('error')
+
+        if (errorParam) {
+          console.error('[Auth] OAuth error:', errorParam, urlParams.get('error_description'))
+          cleanupAuthUrl()
+        }
+
+        let session = null
+        let error = null
+
+        // If we have a code, try to exchange it first
+        if (code) {
+          console.log('[Auth] OAuth code detected, exchanging...')
+
+          try {
+            const { data: exchangeData, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+
+            if (exchangeError) {
+              console.error('[Auth] Exchange error:', exchangeError.message)
+              cleanupAuthUrl()
+            } else if (exchangeData?.session) {
+              console.log('[Auth] Exchange successful:', exchangeData.session.user?.email)
+              session = exchangeData.session
+              cleanupAuthUrl()
+            }
+          } catch (err) {
+            console.error('[Auth] Exchange exception:', err.message)
+            cleanupAuthUrl()
+          }
+        }
+
+        // If no session from code exchange, try getting existing session
+        if (!session) {
+          const result = await supabase.auth.getSession()
+          session = result.data?.session
+          error = result.error
+        }
 
         if (error) {
           console.error('Session error:', error)

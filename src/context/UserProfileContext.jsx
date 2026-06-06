@@ -166,20 +166,56 @@ export function UserProfileProvider({ children }) {
       // Ensure profile exists first (quick, non-blocking)
       ensureProfileExists().catch(e => console.warn('Ensure profile:', e.message))
 
-      // Load profile
-      const { data: profileData, error: profileError } = await supabase
-        .from('user_profiles')
-        .select('*')
-        .eq('user_id', user.id)
-        .maybeSingle()
+      // Load profile with error handling for lock issues
+      let profileData = null
+      let profileError = null
+
+      try {
+        const result = await supabase
+          .from('user_profiles')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle()
+
+        profileData = result.data
+        profileError = result.error
+      } catch (dbError) {
+        // Handle lock errors gracefully
+        if (dbError.message?.includes('Lock') || dbError.message?.includes('AbortError')) {
+          console.warn('Database profile load failed, checking localStorage:', dbError.message)
+          // Try to load from localStorage as fallback
+          try {
+            const cachedProfile = localStorage.getItem(`profile_cache_${user.id}`)
+            if (cachedProfile) {
+              profileData = JSON.parse(cachedProfile)
+              console.log('Loaded profile from cache')
+            }
+          } catch (cacheErr) {
+            console.warn('Cache load failed:', cacheErr.message)
+          }
+        } else {
+          throw dbError
+        }
+      }
 
       clearTimeout(hardTimeout)
 
       if (profileData && !profileError) {
         setProfile({ ...DEFAULT_PROFILE, ...profileData })
         setProfileExists(true)
+        // Cache profile for fallback
+        try {
+          localStorage.setItem(`profile_cache_${user.id}`, JSON.stringify(profileData))
+        } catch (e) {
+          // Ignore cache errors
+        }
       } else if (profileError) {
-        console.warn('Profile load warning:', profileError.message)
+        // Handle lock errors gracefully
+        if (profileError.message?.includes('Lock') || profileError.message?.includes('AbortError')) {
+          console.warn('Profile load had lock error, using defaults')
+        } else {
+          console.warn('Profile load warning:', profileError.message)
+        }
       }
 
       // Load skills (non-blocking, don't let it fail the whole load)
@@ -208,7 +244,12 @@ export function UserProfileProvider({ children }) {
 
     } catch (error) {
       clearTimeout(hardTimeout)
-      console.error('Error loading profile:', error)
+      // Don't crash on lock errors
+      if (error.message?.includes('Lock') || error.message?.includes('AbortError')) {
+        console.warn('Profile load lock error, using defaults:', error.message)
+      } else {
+        console.error('Error loading profile:', error)
+      }
     } finally {
       setLoading(false)
     }
