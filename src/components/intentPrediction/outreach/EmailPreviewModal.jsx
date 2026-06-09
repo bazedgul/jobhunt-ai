@@ -74,17 +74,48 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
   const { accessToken, connectedEmail } = useGmail()
   const [editMode, setEditMode] = useState(false)
   const [editedBody, setEditedBody] = useState('')
+  const [editedSubject, setEditedSubject] = useState('')
   const [isSending, setIsSending] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [sendResult, setSendResult] = useState(null)
 
   useEffect(() => {
     if (outreach) {
       setEditedBody(outreach.ai_response_generated || outreach.body || '')
+      setEditedSubject(outreach.subject || '')
       setEditMode(false)
       setSendResult(null)
     }
   }, [outreach])
+
+  // Save edited email
+  const handleSaveEdit = async () => {
+    setIsSaving(true)
+    try {
+      const { error } = await supabase
+        .from('intent_outreach')
+        .update({
+          subject: editedSubject,
+          body: editedBody,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', outreach.id)
+
+      if (error) throw error
+
+      setSendResult({ success: true, message: 'Email saved successfully!' })
+      setEditMode(false)
+      setTimeout(() => {
+        onRefresh()
+        setSendResult(null)
+      }, 1000)
+    } catch (error) {
+      setSendResult({ success: false, error: error.message })
+    } finally {
+      setIsSaving(false)
+    }
+  }
 
   if (!isOpen || !outreach) return null
 
@@ -173,6 +204,8 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
   }
 
   const showReplyContext = outreach.status === 'replied' || outreach.status === 'pending_approval'
+  const isQueued = outreach.status === 'queued' || outreach.status === 'pending_approval'
+  const canEdit = isQueued || showReplyContext
 
   return (
     <AnimatePresence>
@@ -261,20 +294,74 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
 
             {/* Original Email */}
             <div>
-              <h3 className={`font-medium mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                Original Email
-              </h3>
-              <div className={`
-                p-4 rounded-lg
-                ${isDark ? 'bg-gray-700/50' : 'bg-gray-50'}
-              `}>
-                <p className={`font-medium mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                  Subject: {outreach.subject}
-                </p>
-                <p className={`text-sm whitespace-pre-wrap ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                  {outreach.body}
-                </p>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className={`font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                  {editMode && isQueued ? 'Edit Email' : 'Original Email'}
+                </h3>
+                {isQueued && !showReplyContext && (
+                  <button
+                    onClick={() => setEditMode(!editMode)}
+                    className={`
+                      flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg
+                      ${isDark ? 'bg-gray-700 text-gray-300 hover:bg-gray-600' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}
+                    `}
+                  >
+                    {Icons.edit}
+                    {editMode ? 'Preview' : 'Edit'}
+                  </button>
+                )}
               </div>
+
+              {editMode && isQueued && !showReplyContext ? (
+                <div className="space-y-3">
+                  <div>
+                    <label className={`block text-sm font-medium mb-1 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                      Subject
+                    </label>
+                    <input
+                      type="text"
+                      value={editedSubject}
+                      onChange={(e) => setEditedSubject(e.target.value)}
+                      className={`
+                        w-full px-4 py-2 rounded-lg border
+                        ${isDark
+                          ? 'bg-gray-700 border-gray-600 text-white'
+                          : 'bg-white border-gray-200 text-gray-900'
+                        }
+                      `}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-sm font-medium mb-1 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                      Body
+                    </label>
+                    <textarea
+                      value={editedBody}
+                      onChange={(e) => setEditedBody(e.target.value)}
+                      rows={10}
+                      className={`
+                        w-full px-4 py-3 rounded-lg border resize-none
+                        ${isDark
+                          ? 'bg-gray-700 border-gray-600 text-white'
+                          : 'bg-white border-gray-200 text-gray-900'
+                        }
+                      `}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className={`
+                  p-4 rounded-lg
+                  ${isDark ? 'bg-gray-700/50' : 'bg-gray-50'}
+                `}>
+                  <p className={`font-medium mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                    Subject: {outreach.subject}
+                  </p>
+                  <p className={`text-sm whitespace-pre-wrap ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                    {outreach.body}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Their Reply */}
@@ -363,7 +450,7 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
               </div>
             )}
 
-            {/* Send Result */}
+            {/* Result Message */}
             {sendResult && (
               <div className={`
                 p-4 rounded-lg
@@ -372,12 +459,37 @@ function EmailPreviewModal({ isOpen, onClose, outreach, onRefresh }) {
                   : isDark ? 'bg-red-500/10 text-red-400' : 'bg-red-50 text-red-700'
                 }
               `}>
-                {sendResult.success ? 'Email sent successfully!' : `Error: ${sendResult.error}`}
+                {sendResult.success
+                  ? (sendResult.message || 'Email sent successfully!')
+                  : `Error: ${sendResult.error}`}
               </div>
             )}
           </div>
 
-          {/* Footer */}
+          {/* Footer - For Queued Emails */}
+          {isQueued && !showReplyContext && editMode && (
+            <div className={`
+              sticky bottom-0 flex items-center justify-end gap-3 p-4 border-t
+              ${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}
+            `}>
+              <button
+                onClick={() => setEditMode(false)}
+                className={`px-4 py-2 rounded-lg ${isDark ? 'text-gray-400 hover:bg-gray-700' : 'text-gray-600 hover:bg-gray-100'}`}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveEdit}
+                disabled={isSaving}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50"
+              >
+                {isSaving ? Icons.loader : Icons.check}
+                {isSaving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          )}
+
+          {/* Footer - For Reply Context */}
           {showReplyContext && (outreach.ai_response_generated || editedBody) && (
             <div className={`
               sticky bottom-0 flex items-center justify-end gap-3 p-4 border-t
