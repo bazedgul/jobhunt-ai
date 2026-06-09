@@ -87,6 +87,26 @@ const Icons = {
       <polyline points="10 9 9 9 8 9"/>
     </svg>
   ),
+  chevronLeft: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polyline points="15 18 9 12 15 6"/>
+    </svg>
+  ),
+  chevronRight: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polyline points="9 18 15 12 9 6"/>
+    </svg>
+  ),
+  chevronsLeft: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>
+    </svg>
+  ),
+  chevronsRight: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>
+    </svg>
+  ),
 }
 
 const statusConfig = {
@@ -116,6 +136,10 @@ function OutreachQueueTable({ queue, onSelect, onRefresh }) {
   const [attachResume, setAttachResume] = useState(false)
   const [userProfile, setUserProfile] = useState(null)
 
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(10)
+
   // Fetch user profile to get resume URL
   useEffect(() => {
     async function fetchProfile() {
@@ -138,6 +162,24 @@ function OutreachQueueTable({ queue, onSelect, onRefresh }) {
       item.contact?.email?.toLowerCase().includes(searchQuery.toLowerCase())
     return matchesFilter && matchesSearch
   })
+
+  // Pagination calculations
+  const totalPages = Math.ceil(filteredQueue.length / itemsPerPage)
+  const startIndex = (currentPage - 1) * itemsPerPage
+  const endIndex = startIndex + itemsPerPage
+  const paginatedQueue = filteredQueue.slice(startIndex, endIndex)
+
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [filter, searchQuery])
+
+  // Ensure current page is valid
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages)
+    }
+  }, [totalPages, currentPage])
 
   // Get items that can be selected (queued or failed - can retry failed ones)
   const selectableItems = filteredQueue.filter(item =>
@@ -501,8 +543,8 @@ function OutreachQueueTable({ queue, onSelect, onRefresh }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {filteredQueue.length > 0 ? (
-              filteredQueue.map((item, index) => {
+            {paginatedQueue.length > 0 ? (
+              paginatedQueue.map((item, index) => {
                 const status = statusConfig[item.status] || statusConfig.queued
                 const isQueued = item.status === 'queued'
                 const isFailed = item.status === 'failed'
@@ -630,6 +672,194 @@ function OutreachQueueTable({ queue, onSelect, onRefresh }) {
           </tbody>
         </table>
       </div>
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className={`
+          flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t
+          ${isDark ? 'border-gray-700' : 'border-gray-200'}
+        `}>
+          {/* Items per page selector */}
+          <div className="flex items-center gap-2">
+            <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+              Show:
+            </span>
+            <select
+              value={itemsPerPage}
+              onChange={(e) => {
+                setItemsPerPage(Number(e.target.value))
+                setCurrentPage(1)
+              }}
+              className={`
+                px-2 py-1 rounded-lg border text-sm transition-colors
+                ${isDark
+                  ? 'bg-gray-700 border-gray-600 text-white'
+                  : 'bg-white border-gray-300 text-gray-900'
+                }
+                focus:outline-none focus:ring-2 focus:ring-indigo-500
+              `}
+            >
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+            </select>
+            <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+              of {filteredQueue.length} emails
+            </span>
+          </div>
+
+          {/* Page navigation */}
+          <div className="flex items-center gap-1">
+            {/* First page */}
+            <button
+              onClick={() => setCurrentPage(1)}
+              disabled={currentPage === 1}
+              className={`
+                p-1.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                ${isDark
+                  ? 'hover:bg-gray-700 text-gray-400 disabled:hover:bg-transparent'
+                  : 'hover:bg-gray-100 text-gray-500 disabled:hover:bg-transparent'
+                }
+              `}
+              title="First page"
+            >
+              {Icons.chevronsLeft}
+            </button>
+
+            {/* Previous page */}
+            <button
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              disabled={currentPage === 1}
+              className={`
+                p-1.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                ${isDark
+                  ? 'hover:bg-gray-700 text-gray-400 disabled:hover:bg-transparent'
+                  : 'hover:bg-gray-100 text-gray-500 disabled:hover:bg-transparent'
+                }
+              `}
+              title="Previous page"
+            >
+              {Icons.chevronLeft}
+            </button>
+
+            {/* Page numbers */}
+            <div className="flex items-center gap-1 mx-2">
+              {(() => {
+                const pages = []
+                const maxVisible = 5
+                let start = Math.max(1, currentPage - Math.floor(maxVisible / 2))
+                let end = Math.min(totalPages, start + maxVisible - 1)
+
+                if (end - start + 1 < maxVisible) {
+                  start = Math.max(1, end - maxVisible + 1)
+                }
+
+                if (start > 1) {
+                  pages.push(
+                    <button
+                      key={1}
+                      onClick={() => setCurrentPage(1)}
+                      className={`
+                        w-8 h-8 rounded-lg text-sm font-medium transition-colors
+                        ${isDark ? 'hover:bg-gray-700 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}
+                      `}
+                    >
+                      1
+                    </button>
+                  )
+                  if (start > 2) {
+                    pages.push(
+                      <span key="start-ellipsis" className={`px-1 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                        ...
+                      </span>
+                    )
+                  }
+                }
+
+                for (let i = start; i <= end; i++) {
+                  pages.push(
+                    <button
+                      key={i}
+                      onClick={() => setCurrentPage(i)}
+                      className={`
+                        w-8 h-8 rounded-lg text-sm font-medium transition-colors
+                        ${currentPage === i
+                          ? 'bg-indigo-500 text-white'
+                          : isDark ? 'hover:bg-gray-700 text-gray-400' : 'hover:bg-gray-100 text-gray-500'
+                        }
+                      `}
+                    >
+                      {i}
+                    </button>
+                  )
+                }
+
+                if (end < totalPages) {
+                  if (end < totalPages - 1) {
+                    pages.push(
+                      <span key="end-ellipsis" className={`px-1 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                        ...
+                      </span>
+                    )
+                  }
+                  pages.push(
+                    <button
+                      key={totalPages}
+                      onClick={() => setCurrentPage(totalPages)}
+                      className={`
+                        w-8 h-8 rounded-lg text-sm font-medium transition-colors
+                        ${isDark ? 'hover:bg-gray-700 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}
+                      `}
+                    >
+                      {totalPages}
+                    </button>
+                  )
+                }
+
+                return pages
+              })()}
+            </div>
+
+            {/* Next page */}
+            <button
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              disabled={currentPage === totalPages}
+              className={`
+                p-1.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                ${isDark
+                  ? 'hover:bg-gray-700 text-gray-400 disabled:hover:bg-transparent'
+                  : 'hover:bg-gray-100 text-gray-500 disabled:hover:bg-transparent'
+                }
+              `}
+              title="Next page"
+            >
+              {Icons.chevronRight}
+            </button>
+
+            {/* Last page */}
+            <button
+              onClick={() => setCurrentPage(totalPages)}
+              disabled={currentPage === totalPages}
+              className={`
+                p-1.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                ${isDark
+                  ? 'hover:bg-gray-700 text-gray-400 disabled:hover:bg-transparent'
+                  : 'hover:bg-gray-100 text-gray-500 disabled:hover:bg-transparent'
+                }
+              `}
+              title="Last page"
+            >
+              {Icons.chevronsRight}
+            </button>
+          </div>
+
+          {/* Page info */}
+          <div className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+            Page {currentPage} of {totalPages}
+          </div>
+        </div>
+      )}
 
       {/* Footer with summary */}
       {selectableItems.length > 0 && (
