@@ -63,12 +63,32 @@ export default function MapDiscoveryPanel() {
   const [showSettings, setShowSettings] = useState(false)
   const [selectedBusiness, setSelectedBusiness] = useState(null)
   const [searchResults, setSearchResults] = useState([])
-  const [filterScore, setFilterScore] = useState(0)
   const [activeTab, setActiveTab] = useState('discover') // discover, results, history
+
+  // Filter states
+  const [filterScore, setFilterScore] = useState(0)
+  const [filterCategory, setFilterCategory] = useState('all')
+  const [filterStatus, setFilterStatus] = useState('all')
+  const [filterHasWebsite, setFilterHasWebsite] = useState('all') // all, yes, no
+  const [filterRating, setFilterRating] = useState(0)
+  const [showFilters, setShowFilters] = useState(false)
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(12)
+
+  // Status options for filter
+  const STATUS_OPTIONS = [
+    { value: 'all', label: 'All Status' },
+    { value: 'discovered', label: 'Discovered' },
+    { value: 'analyzed', label: 'Analyzed' },
+    { value: 'qualified', label: 'Qualified' },
+    { value: 'pitched', label: 'Pitched' },
+    { value: 'contacted', label: 'Contacted' },
+    { value: 'replied', label: 'Replied' },
+    { value: 'converted', label: 'Converted' },
+    { value: 'skipped', label: 'Skipped' },
+  ]
 
   // Update settings when search params change
   useEffect(() => {
@@ -104,10 +124,46 @@ export default function MapDiscoveryPanel() {
     })
   }
 
-  // Filter businesses by score
+  // Filter businesses by all criteria
   const filteredBusinesses = discoveredBusinesses
-    .filter(b => b.opportunity_score >= filterScore)
+    .filter(b => {
+      // Score filter
+      if (filterScore > 0 && (b.opportunity_score || 0) < filterScore) return false
+
+      // Category filter
+      if (filterCategory !== 'all' && b.category !== filterCategory) return false
+
+      // Status filter
+      if (filterStatus !== 'all' && b.status !== filterStatus) return false
+
+      // Has website filter
+      if (filterHasWebsite === 'yes' && !b.website) return false
+      if (filterHasWebsite === 'no' && b.website) return false
+
+      // Rating filter
+      if (filterRating > 0 && (b.average_rating || 0) < filterRating) return false
+
+      return true
+    })
     .sort((a, b) => (b.opportunity_score || 0) - (a.opportunity_score || 0))
+
+  // Count active filters
+  const activeFiltersCount = [
+    filterScore > 0,
+    filterCategory !== 'all',
+    filterStatus !== 'all',
+    filterHasWebsite !== 'all',
+    filterRating > 0,
+  ].filter(Boolean).length
+
+  // Clear all filters
+  const clearFilters = () => {
+    setFilterScore(0)
+    setFilterCategory('all')
+    setFilterStatus('all')
+    setFilterHasWebsite('all')
+    setFilterRating(0)
+  }
 
   // Get current display list based on active tab
   const currentList = activeTab === 'discover' ? filteredBusinesses : searchResults
@@ -121,7 +177,7 @@ export default function MapDiscoveryPanel() {
   // Reset to page 1 when filters/tab change
   useEffect(() => {
     setCurrentPage(1)
-  }, [filterScore, activeTab, searchResults.length, discoveredBusinesses.length])
+  }, [filterScore, filterCategory, filterStatus, filterHasWebsite, filterRating, activeTab, searchResults.length, discoveredBusinesses.length])
 
   // Ensure current page is valid
   useEffect(() => {
@@ -378,26 +434,194 @@ export default function MapDiscoveryPanel() {
             Search Results ({searchResults.length})
           </button>
 
-          {/* Filter */}
+          {/* Filter Toggle */}
           <div className="ml-auto flex items-center gap-2">
-            <HiOutlineFilter className={isDark ? 'text-gray-400' : 'text-gray-500'} />
-            <select
-              value={filterScore}
-              onChange={(e) => setFilterScore(parseInt(e.target.value))}
-              className={`px-3 py-1.5 rounded-lg border text-sm ${
-                isDark
-                  ? 'bg-gray-800 border-gray-700 text-gray-300'
-                  : 'bg-white border-gray-300 text-gray-700'
-              }`}
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`
+                flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors
+                ${showFilters
+                  ? 'bg-blue-500 border-blue-500 text-white'
+                  : isDark
+                    ? 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'
+                    : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
+                }
+              `}
             >
-              <option value={0}>All Scores</option>
-              <option value={50}>Score 50+</option>
-              <option value={70}>Score 70+</option>
-              <option value={80}>Score 80+</option>
-              <option value={90}>Score 90+</option>
-            </select>
+              <HiOutlineFilter className="w-4 h-4" />
+              Filters
+              {activeFiltersCount > 0 && (
+                <span className={`
+                  px-1.5 py-0.5 text-xs rounded-full
+                  ${showFilters ? 'bg-white/20' : 'bg-blue-500 text-white'}
+                `}>
+                  {activeFiltersCount}
+                </span>
+              )}
+            </button>
+
+            {activeFiltersCount > 0 && (
+              <button
+                onClick={clearFilters}
+                className={`
+                  px-2 py-1.5 rounded-lg text-xs font-medium
+                  ${isDark ? 'text-red-400 hover:bg-red-500/10' : 'text-red-500 hover:bg-red-50'}
+                `}
+              >
+                Clear All
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Filter Panel */}
+        <AnimatePresence>
+          {showFilters && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className={`
+                mb-4 p-4 rounded-xl overflow-hidden
+                ${isDark ? 'bg-gray-800' : 'bg-white'} shadow-sm
+              `}
+            >
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                {/* Category Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Category
+                  </label>
+                  <select
+                    value={filterCategory}
+                    onChange={(e) => setFilterCategory(e.target.value)}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    <option value="all">All Categories</option>
+                    {BUSINESS_CATEGORIES.map(cat => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.icon} {cat.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Status Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Status
+                  </label>
+                  <select
+                    value={filterStatus}
+                    onChange={(e) => setFilterStatus(e.target.value)}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    {STATUS_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Score Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Min Score
+                  </label>
+                  <select
+                    value={filterScore}
+                    onChange={(e) => setFilterScore(parseInt(e.target.value))}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    <option value={0}>Any Score</option>
+                    <option value={50}>50+ Score</option>
+                    <option value={60}>60+ Score</option>
+                    <option value={70}>70+ Score</option>
+                    <option value={80}>80+ Score</option>
+                    <option value={90}>90+ Score</option>
+                  </select>
+                </div>
+
+                {/* Rating Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Min Rating
+                  </label>
+                  <select
+                    value={filterRating}
+                    onChange={(e) => setFilterRating(parseFloat(e.target.value))}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    <option value={0}>Any Rating</option>
+                    <option value={3}>3+ Stars</option>
+                    <option value={3.5}>3.5+ Stars</option>
+                    <option value={4}>4+ Stars</option>
+                    <option value={4.5}>4.5+ Stars</option>
+                  </select>
+                </div>
+
+                {/* Has Website Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Website
+                  </label>
+                  <select
+                    value={filterHasWebsite}
+                    onChange={(e) => setFilterHasWebsite(e.target.value)}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    <option value="all">All</option>
+                    <option value="yes">Has Website</option>
+                    <option value="no">No Website</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Filter Summary */}
+              <div className={`mt-3 pt-3 border-t ${isDark ? 'border-gray-700' : 'border-gray-200'}`}>
+                <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                  Showing <span className="font-medium text-blue-500">{filteredBusinesses.length}</span> of {discoveredBusinesses.length} businesses
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Results Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
