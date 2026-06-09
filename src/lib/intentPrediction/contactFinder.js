@@ -10,6 +10,17 @@ import { supabase } from '../supabase'
 const HUNTER_API_KEY = import.meta.env.VITE_HUNTER_API_KEY
 const APOLLO_API_KEY = import.meta.env.VITE_APOLLO_API_KEY
 
+// Validate if API key looks real (not placeholder)
+const isValidApiKey = (key) => {
+  if (!key || typeof key !== 'string') return false
+  // Check if it's a placeholder value
+  const placeholders = ['your', 'api', 'key', 'here', 'xxx', 'test', 'demo', 'example']
+  const lowerKey = key.toLowerCase()
+  if (placeholders.some(p => lowerKey.includes(p))) return false
+  // Must be at least 10 chars
+  return key.length >= 10
+}
+
 // Target roles in priority order - Decision makers & Hiring managers
 const TARGET_ROLES = [
   // C-Level
@@ -80,9 +91,9 @@ const TARGET_ROLES = [
  * @param {string} apiKey - Optional API key (uses env var if not provided)
  */
 export async function findContactsForCompany(company, userId, apiKey = null) {
-  // Use provided key or fall back to environment variable
-  const hunterKey = apiKey || HUNTER_API_KEY
-  const apolloKey = APOLLO_API_KEY
+  // Use provided key or fall back to environment variable (only if valid)
+  const hunterKey = isValidApiKey(apiKey) ? apiKey : (isValidApiKey(HUNTER_API_KEY) ? HUNTER_API_KEY : null)
+  const apolloKey = isValidApiKey(APOLLO_API_KEY) ? APOLLO_API_KEY : null
 
   const domain = extractDomain(company.website || company.linkedin_url)
   if (!domain) {
@@ -93,17 +104,21 @@ export async function findContactsForCompany(company, userId, apiKey = null) {
     let emails = []
     let source = 'unknown'
 
-    // Step 1: Try Hunter.io first (if key available)
+    // Step 1: Try Hunter.io first (if valid key available)
     if (hunterKey) {
+      console.log('[ContactFinder] Trying Hunter.io for', domain)
       const hunterResult = await hunterDomainSearch(domain, hunterKey)
       if (hunterResult.success && hunterResult.data?.emails?.length > 0) {
         emails = hunterResult.data.emails
         source = 'hunter'
+      } else if (hunterResult.error?.includes('Invalid') || hunterResult.error?.includes('401')) {
+        console.warn('[ContactFinder] Hunter API key invalid, skipping')
       }
     }
 
-    // Step 2: Try Apollo.io as fallback (if Hunter failed and Apollo key available)
+    // Step 2: Try Apollo.io as fallback (if Hunter failed and valid Apollo key available)
     if (emails.length === 0 && apolloKey) {
+      console.log('[ContactFinder] Trying Apollo.io for', domain)
       const apolloResult = await apolloDomainSearch(domain, apolloKey)
       if (apolloResult.success && apolloResult.contacts?.length > 0) {
         emails = apolloResult.contacts.map(c => ({
@@ -115,11 +130,14 @@ export async function findContactsForCompany(company, userId, apiKey = null) {
           confidence: c.email_status === 'verified' ? 90 : 50,
         }))
         source = 'apollo'
+      } else if (apolloResult.error?.includes('Invalid') || apolloResult.error?.includes('401')) {
+        console.warn('[ContactFinder] Apollo API key invalid, skipping')
       }
     }
 
-    // Step 3: Fallback to email pattern guess
+    // Step 3: Fallback to email pattern guess (FREE - no API key needed)
     if (emails.length === 0) {
+      console.log('[ContactFinder] Using email pattern guess for', domain)
       return await guessEmailPattern(company, domain, userId)
     }
 
@@ -647,19 +665,24 @@ export async function batchFindContacts(companies, userId, apiKey = null, onProg
 
 /**
  * Check if contact finder APIs are configured
+ * Note: Email pattern guessing always works (no API needed)
  */
 export function isContactFinderConfigured() {
-  return !!(HUNTER_API_KEY || APOLLO_API_KEY)
+  // Always return true since we have email pattern guessing as fallback
+  return true
 }
 
 /**
  * Get configured API source
  */
 export function getConfiguredSource() {
-  if (HUNTER_API_KEY && APOLLO_API_KEY) return 'hunter+apollo'
-  if (HUNTER_API_KEY) return 'hunter'
-  if (APOLLO_API_KEY) return 'apollo'
-  return 'none'
+  const hasHunter = isValidApiKey(HUNTER_API_KEY)
+  const hasApollo = isValidApiKey(APOLLO_API_KEY)
+
+  if (hasHunter && hasApollo) return 'hunter+apollo'
+  if (hasHunter) return 'hunter'
+  if (hasApollo) return 'apollo'
+  return 'pattern-guess' // Free fallback always available
 }
 
 export default {
