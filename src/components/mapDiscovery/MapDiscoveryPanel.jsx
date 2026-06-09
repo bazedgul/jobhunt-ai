@@ -27,6 +27,10 @@ import {
   HiOutlineUserGroup,
   HiOutlineMail,
   HiOutlineCheckCircle,
+  HiOutlineChevronLeft,
+  HiOutlineChevronRight,
+  HiOutlineChevronDoubleLeft,
+  HiOutlineChevronDoubleRight,
 } from 'react-icons/hi'
 
 export default function MapDiscoveryPanel() {
@@ -61,6 +65,10 @@ export default function MapDiscoveryPanel() {
   const [searchResults, setSearchResults] = useState([])
   const [filterScore, setFilterScore] = useState(0)
   const [activeTab, setActiveTab] = useState('discover') // discover, results, history
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(12)
 
   // Update settings when search params change
   useEffect(() => {
@@ -100,6 +108,27 @@ export default function MapDiscoveryPanel() {
   const filteredBusinesses = discoveredBusinesses
     .filter(b => b.opportunity_score >= filterScore)
     .sort((a, b) => (b.opportunity_score || 0) - (a.opportunity_score || 0))
+
+  // Get current display list based on active tab
+  const currentList = activeTab === 'discover' ? filteredBusinesses : searchResults
+
+  // Pagination calculations
+  const totalPages = Math.ceil(currentList.length / itemsPerPage)
+  const startIndex = (currentPage - 1) * itemsPerPage
+  const endIndex = startIndex + itemsPerPage
+  const paginatedBusinesses = currentList.slice(startIndex, endIndex)
+
+  // Reset to page 1 when filters/tab change
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [filterScore, activeTab, searchResults.length, discoveredBusinesses.length])
+
+  // Ensure current page is valid
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages)
+    }
+  }, [totalPages, currentPage])
 
   const isRunning = [DISCOVERY_STATUS.SEARCHING, DISCOVERY_STATUS.ANALYZING, DISCOVERY_STATUS.GENERATING].includes(status)
   const isPaused = status === DISCOVERY_STATUS.PAUSED
@@ -373,7 +402,7 @@ export default function MapDiscoveryPanel() {
         {/* Results Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <AnimatePresence>
-            {(activeTab === 'discover' ? filteredBusinesses : searchResults).map((business, idx) => (
+            {paginatedBusinesses.map((business, idx) => (
               <BusinessCard
                 key={business.id || business.source_place_id || idx}
                 business={business}
@@ -390,6 +419,194 @@ export default function MapDiscoveryPanel() {
             ))}
           </AnimatePresence>
         </div>
+
+        {/* Pagination Controls */}
+        {totalPages > 1 && (
+          <div className={`
+            mt-6 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4
+            ${isDark ? 'bg-gray-800' : 'bg-white'} shadow-sm
+          `}>
+            {/* Items per page selector */}
+            <div className="flex items-center gap-2">
+              <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                Show:
+              </span>
+              <select
+                value={itemsPerPage}
+                onChange={(e) => {
+                  setItemsPerPage(Number(e.target.value))
+                  setCurrentPage(1)
+                }}
+                className={`
+                  px-2 py-1 rounded-lg border text-sm
+                  ${isDark
+                    ? 'bg-gray-700 border-gray-600 text-white'
+                    : 'bg-white border-gray-300 text-gray-900'
+                  }
+                  focus:outline-none focus:ring-2 focus:ring-blue-500
+                `}
+              >
+                <option value={6}>6</option>
+                <option value={12}>12</option>
+                <option value={24}>24</option>
+                <option value={48}>48</option>
+              </select>
+              <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                of {currentList.length} businesses
+              </span>
+            </div>
+
+            {/* Page navigation */}
+            <div className="flex items-center gap-1">
+              {/* First page */}
+              <button
+                onClick={() => setCurrentPage(1)}
+                disabled={currentPage === 1}
+                className={`
+                  p-2 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                  ${isDark
+                    ? 'hover:bg-gray-700 text-gray-400 disabled:hover:bg-transparent'
+                    : 'hover:bg-gray-100 text-gray-500 disabled:hover:bg-transparent'
+                  }
+                `}
+                title="First page"
+              >
+                <HiOutlineChevronDoubleLeft className="w-5 h-5" />
+              </button>
+
+              {/* Previous page */}
+              <button
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+                className={`
+                  p-2 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                  ${isDark
+                    ? 'hover:bg-gray-700 text-gray-400 disabled:hover:bg-transparent'
+                    : 'hover:bg-gray-100 text-gray-500 disabled:hover:bg-transparent'
+                  }
+                `}
+                title="Previous page"
+              >
+                <HiOutlineChevronLeft className="w-5 h-5" />
+              </button>
+
+              {/* Page numbers */}
+              <div className="flex items-center gap-1 mx-2">
+                {(() => {
+                  const pages = []
+                  const maxVisible = 5
+                  let start = Math.max(1, currentPage - Math.floor(maxVisible / 2))
+                  let end = Math.min(totalPages, start + maxVisible - 1)
+
+                  if (end - start + 1 < maxVisible) {
+                    start = Math.max(1, end - maxVisible + 1)
+                  }
+
+                  if (start > 1) {
+                    pages.push(
+                      <button
+                        key={1}
+                        onClick={() => setCurrentPage(1)}
+                        className={`
+                          w-8 h-8 rounded-lg text-sm font-medium transition-colors
+                          ${isDark ? 'hover:bg-gray-700 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}
+                        `}
+                      >
+                        1
+                      </button>
+                    )
+                    if (start > 2) {
+                      pages.push(
+                        <span key="start-ellipsis" className={`px-1 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                          ...
+                        </span>
+                      )
+                    }
+                  }
+
+                  for (let i = start; i <= end; i++) {
+                    pages.push(
+                      <button
+                        key={i}
+                        onClick={() => setCurrentPage(i)}
+                        className={`
+                          w-8 h-8 rounded-lg text-sm font-medium transition-colors
+                          ${currentPage === i
+                            ? 'bg-blue-500 text-white'
+                            : isDark ? 'hover:bg-gray-700 text-gray-400' : 'hover:bg-gray-100 text-gray-500'
+                          }
+                        `}
+                      >
+                        {i}
+                      </button>
+                    )
+                  }
+
+                  if (end < totalPages) {
+                    if (end < totalPages - 1) {
+                      pages.push(
+                        <span key="end-ellipsis" className={`px-1 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                          ...
+                        </span>
+                      )
+                    }
+                    pages.push(
+                      <button
+                        key={totalPages}
+                        onClick={() => setCurrentPage(totalPages)}
+                        className={`
+                          w-8 h-8 rounded-lg text-sm font-medium transition-colors
+                          ${isDark ? 'hover:bg-gray-700 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}
+                        `}
+                      >
+                        {totalPages}
+                      </button>
+                    )
+                  }
+
+                  return pages
+                })()}
+              </div>
+
+              {/* Next page */}
+              <button
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages}
+                className={`
+                  p-2 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                  ${isDark
+                    ? 'hover:bg-gray-700 text-gray-400 disabled:hover:bg-transparent'
+                    : 'hover:bg-gray-100 text-gray-500 disabled:hover:bg-transparent'
+                  }
+                `}
+                title="Next page"
+              >
+                <HiOutlineChevronRight className="w-5 h-5" />
+              </button>
+
+              {/* Last page */}
+              <button
+                onClick={() => setCurrentPage(totalPages)}
+                disabled={currentPage === totalPages}
+                className={`
+                  p-2 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+                  ${isDark
+                    ? 'hover:bg-gray-700 text-gray-400 disabled:hover:bg-transparent'
+                    : 'hover:bg-gray-100 text-gray-500 disabled:hover:bg-transparent'
+                  }
+                `}
+                title="Last page"
+              >
+                <HiOutlineChevronDoubleRight className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Page info */}
+            <div className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+              Page {currentPage} of {totalPages}
+            </div>
+          </div>
+        )}
 
         {/* Empty State */}
         {!isLoading && filteredBusinesses.length === 0 && activeTab === 'discover' && (
