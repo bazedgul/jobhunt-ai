@@ -63,6 +63,7 @@ import { lazy, Suspense } from 'react'
 const IntentPredictionPage = lazy(() => import('./pages/IntentPredictionPage'))
 const IntentWatchlistPage = lazy(() => import('./pages/IntentWatchlistPage'))
 const AIOutreachPage = lazy(() => import('./pages/AIOutreachPage'))
+const MapDiscoveryPage = lazy(() => import('./pages/MapDiscoveryPage'))
 const FreelancePlatformPage = lazy(() => import('./pages/FreelancePlatformPage'))
 
 // Auth Components
@@ -236,6 +237,7 @@ function AppContent() {
       intentPrediction: 'Client Intent Prediction',
       intentWatchlist: 'Intent Watchlist',
       aiOutreach: 'AI Outreach Agent',
+      mapDiscovery: 'Map Discovery',
       freelancePlatformAgent: 'Freelance Platform Agent',
     }
     return titles[activeTab] || 'Dashboard'
@@ -504,6 +506,14 @@ function AppContent() {
               <ProtectedRoute requireAdmin>
                 <Suspense fallback={<PageLoader />}>
                   <AIOutreachPage setActiveTab={setActiveTab} />
+                </Suspense>
+              </ProtectedRoute>
+            )}
+
+            {activeTab === 'mapDiscovery' && (
+              <ProtectedRoute requireAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <MapDiscoveryPage setActiveTab={setActiveTab} />
                 </Suspense>
               </ProtectedRoute>
             )}
