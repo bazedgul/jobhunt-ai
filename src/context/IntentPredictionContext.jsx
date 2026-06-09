@@ -157,7 +157,7 @@ export const DATA_SOURCES = [
 // =====================================================
 
 export const IntentPredictionProvider = ({ children }) => {
-  const { user, isSuperAdmin } = useAuth()
+  const { user, isSuperAdmin, loading: authLoading } = useAuth()
 
   // =====================================================
   // STATE
@@ -197,6 +197,9 @@ export const IntentPredictionProvider = ({ children }) => {
 
   // Refresh indicator
   const [isRefreshing, setIsRefreshing] = useState(false)
+
+  // Track if initial data load has been done to prevent double-loading
+  const [initialLoadDone, setInitialLoadDone] = useState(false)
 
   // Filters
   const [filters, setFilters] = useState({
@@ -353,16 +356,20 @@ export const IntentPredictionProvider = ({ children }) => {
   // COMPANY OPERATIONS
   // =====================================================
 
-  const loadCompanies = useCallback(async (forceRefresh = false) => {
+  const loadCompanies = useCallback(async (silentRefresh = false) => {
     if (!user || !isSuperAdmin) {
       setCompanies([])
       setIsLoadingCompanies(false)
       return
     }
 
-    setIsLoadingCompanies(true)
+    // Only show loading indicator for initial load, not background refreshes
+    if (!silentRefresh) {
+      setIsLoadingCompanies(true)
+    }
+
     try {
-      console.log('[IntentPrediction] Loading companies for user:', user.id)
+      console.log('[IntentPrediction] Loading companies for user:', user.id, silentRefresh ? '(silent)' : '')
       const { data, error } = await supabase
         .from('intent_companies')
         .select('*')
@@ -379,7 +386,9 @@ export const IntentPredictionProvider = ({ children }) => {
       // Stats will be calculated by the useEffect that watches companies
     } catch (err) {
       console.error('Failed to load companies:', err)
-      toast.error('Failed to load watchlist')
+      if (!silentRefresh) {
+        toast.error('Failed to load watchlist')
+      }
     } finally {
       setIsLoadingCompanies(false)
     }
@@ -1814,6 +1823,18 @@ ${hotLeads.length > 3 ? 'Great week! Focus on converting those hot leads.' : hot
 
   useEffect(() => {
     const loadData = async () => {
+      // Wait for auth to be fully loaded before doing anything
+      if (authLoading) {
+        console.log('[IntentPrediction] Waiting for auth to complete...')
+        return
+      }
+
+      // Prevent double-loading if already done
+      if (initialLoadDone) {
+        console.log('[IntentPrediction] Initial load already done, skipping...')
+        return
+      }
+
       if (user && isSuperAdmin) {
         console.log('[IntentPrediction] Starting data load for admin user')
         setIsLoading(true)
@@ -1833,6 +1854,9 @@ ${hotLeads.length > 3 ? 'Great week! Focus on converting those hot leads.' : hot
           loadDiscoveries()
           loadNotifications()
           loadWhatsAppSettings()
+
+          // Mark initial load as complete
+          setInitialLoadDone(true)
         } catch (err) {
           console.error('[IntentPrediction] Error loading data:', err)
         } finally {
@@ -1844,17 +1868,31 @@ ${hotLeads.length > 3 ? 'Great week! Focus on converting those hot leads.' : hot
         console.log('[IntentPrediction] User is not admin')
         setIsLoading(false)
         setIsLoadingCompanies(false)
+        setInitialLoadDone(true)
       } else if (!user) {
         // No user - set loading false
         console.log('[IntentPrediction] No user logged in')
         setIsLoading(false)
         setIsLoadingCompanies(false)
+        setInitialLoadDone(true)
       }
     }
 
     loadData()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, isSuperAdmin])
+  }, [user?.id, isSuperAdmin, authLoading])
+
+  // Reset initialLoadDone when user changes (logout/login)
+  useEffect(() => {
+    if (!user) {
+      setInitialLoadDone(false)
+      setCompanies([])
+      setDiscoveries([])
+      setSignals([])
+      setIcpConfig(null)
+      setIsIcpConfigured(false)
+    }
+  }, [user])
 
   // Recalculate stats whenever companies or discoveries change
   useEffect(() => {
@@ -1874,7 +1912,7 @@ ${hotLeads.length > 3 ? 'Great week! Focus on converting those hot leads.' : hot
       refreshInterval = setInterval(() => {
         // Only refresh if page is visible and not already loading
         if (!document.hidden && !isLoadingCompanies && !isLoadingDiscoveries) {
-          loadCompanies(true) // force refresh
+          loadCompanies(true) // silent refresh - no loading indicator
           loadDiscoveries()
           lastRefresh = Date.now()
         }
@@ -1891,7 +1929,7 @@ ${hotLeads.length > 3 ? 'Great week! Focus on converting those hot leads.' : hot
         // Only refresh if more than 30 seconds since last refresh
         const timeSinceRefresh = Date.now() - lastRefresh
         if (timeSinceRefresh > 30000 && !isLoadingCompanies) {
-          loadCompanies(true) // force refresh
+          loadCompanies(true) // silent refresh - no loading indicator
           loadDiscoveries()
           lastRefresh = Date.now()
         }
@@ -1912,7 +1950,7 @@ ${hotLeads.length > 3 ? 'Great week! Focus on converting those hot leads.' : hot
     const handleExtensionMessage = (event) => {
       if (event.data?.type === 'INTENT_COMPANY_SAVED') {
         console.log('Intent company saved via extension:', event.data.company)
-        loadCompanies()
+        loadCompanies(true) // silent refresh - toast is shown separately
         toast.success(`${event.data.company?.company_name || 'Company'} added from extension!`)
       }
     }
@@ -1920,7 +1958,7 @@ ${hotLeads.length > 3 ? 'Great week! Focus on converting those hot leads.' : hot
     // Also listen for custom event from extension
     const handleCustomEvent = (event) => {
       console.log('Intent company saved (custom event):', event.detail)
-      loadCompanies()
+      loadCompanies(true) // silent refresh - toast is shown separately
       toast.success(`${event.detail?.company?.company_name || 'Company'} added from extension!`)
     }
 
@@ -1940,7 +1978,7 @@ ${hotLeads.length > 3 ? 'Great week! Focus on converting those hot leads.' : hot
     setIsRefreshing(true)
     try {
       await Promise.all([
-        loadCompanies(),
+        loadCompanies(true), // silent refresh - isRefreshing handles UI indicator
         loadDiscoveries(),
       ])
       toast.success('Data refreshed!')
