@@ -65,6 +65,7 @@ export default function MapDiscoveryPanel() {
   const [searchRadius, setSearchRadius] = useState(settings.radiusKm || 10)
   const [requireEmail, setRequireEmail] = useState(false)
   const [requirePhone, setRequirePhone] = useState(false)
+  const [searchLeadsLimit, setSearchLeadsLimit] = useState(50) // Leads to fetch: 10, 20, 30, 50 or more
   const [showSettings, setShowSettings] = useState(false)
   const [selectedBusiness, setSelectedBusiness] = useState(null)
   const [searchResults, setSearchResults] = useState([])
@@ -136,7 +137,7 @@ export default function MapDiscoveryPanel() {
 
     const result = await quickSearch(searchLocation, searchCategory, {
       radiusKm: searchRadius,
-      limit: 50,
+      limit: searchLeadsLimit,
       saveResults: true,
       requireEmail,
       requirePhone,
@@ -156,6 +157,7 @@ export default function MapDiscoveryPanel() {
       radiusKm: searchRadius,
       requireEmail,
       requirePhone,
+      limit: searchLeadsLimit,
     })
   }
 
@@ -476,6 +478,35 @@ export default function MapDiscoveryPanel() {
                 Phone/WhatsApp
               </span>
             </label>
+
+            {/* Leads Limit Dropdown */}
+            <div className="flex items-center gap-2">
+              <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                Fetch:
+              </span>
+              <select
+                value={searchLeadsLimit}
+                onChange={(e) => setSearchLeadsLimit(parseInt(e.target.value))}
+                className={`
+                  px-2 py-1 rounded-lg border text-sm
+                  ${isDark
+                    ? 'bg-gray-700 border-gray-600 text-white'
+                    : 'bg-white border-gray-300 text-gray-900'
+                  }
+                  focus:outline-none focus:ring-2 focus:ring-blue-500
+                `}
+              >
+                <option value={10}>10 Leads</option>
+                <option value={20}>20 Leads</option>
+                <option value={30}>30 Leads</option>
+                <option value={50}>50 Leads</option>
+                <option value={100}>100 Leads</option>
+              </select>
+              <span className={`text-xs ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                (shows available if fewer)
+              </span>
+            </div>
+
             {(requireEmail || requirePhone) && (
               <span className={`text-xs px-2 py-1 rounded-full ${isDark ? 'bg-yellow-500/20 text-yellow-400' : 'bg-yellow-100 text-yellow-700'}`}>
                 Results will be filtered

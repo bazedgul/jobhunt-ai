@@ -228,11 +228,15 @@ export function SubscriptionProvider({ children }) {
         },
       }
 
-      // Check if plan changed (upgrade)
+      // Check if plan changed (upgrade) - only show modal once per upgrade
       const previousPlan = localStorage.getItem(`last_plan_${user.id}`)
+      const shownUpgradeModal = localStorage.getItem(`shown_upgrade_modal_${user.id}`)
+
       if (previousPlan && previousPlan !== userPlan && userPlan !== 'free') {
-        // Plan upgraded!
-        setPlanChanged({ changed: true, from: previousPlan, to: userPlan })
+        // Plan upgraded! But only show modal if we haven't shown it for this plan
+        if (shownUpgradeModal !== userPlan) {
+          setPlanChanged({ changed: true, from: previousPlan, to: userPlan })
+        }
       }
       localStorage.setItem(`last_plan_${user.id}`, userPlan)
 
@@ -344,8 +348,12 @@ export function SubscriptionProvider({ children }) {
 
   // Acknowledge plan change (dismiss success modal)
   const acknowledgePlanChange = useCallback(() => {
+    // Mark that we've shown the modal for this plan
+    if (user && planChanged.to) {
+      localStorage.setItem(`shown_upgrade_modal_${user.id}`, planChanged.to)
+    }
     setPlanChanged({ changed: false, from: null, to: null })
-  }, [])
+  }, [user, planChanged.to])
 
   const value = {
     subscription,
