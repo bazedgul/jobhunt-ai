@@ -72,6 +72,7 @@ export default function MapDiscoveryPanel() {
 
   // Filter states
   const [filterSearch, setFilterSearch] = useState('') // Search by name, email, address
+  const [filterLeadsLimit, setFilterLeadsLimit] = useState(0) // 0 = all, 10, 15, 20, 25
   const [filterScore, setFilterScore] = useState(0)
   const [filterCategory, setFilterCategory] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
@@ -108,6 +109,16 @@ export default function MapDiscoveryPanel() {
     { value: 'opened', label: 'Opened' },
     { value: 'replied', label: 'Replied' },
     { value: 'failed', label: 'Failed' },
+  ]
+
+  // Leads limit options for filter
+  const LEADS_LIMIT_OPTIONS = [
+    { value: 0, label: 'All Leads' },
+    { value: 10, label: '10 Leads' },
+    { value: 15, label: '15 Leads' },
+    { value: 20, label: '20 Leads' },
+    { value: 25, label: '25 Leads' },
+    { value: 50, label: '50 Leads' },
   ]
 
   // Update settings when search params change
@@ -149,7 +160,7 @@ export default function MapDiscoveryPanel() {
   }
 
   // Filter businesses by all criteria
-  const filteredBusinesses = discoveredBusinesses
+  const filteredBusinessesAll = discoveredBusinesses
     .filter(b => {
       // Search filter - search in name, email, address, city
       if (filterSearch.trim()) {
@@ -200,9 +211,15 @@ export default function MapDiscoveryPanel() {
     })
     .sort((a, b) => (b.opportunity_score || 0) - (a.opportunity_score || 0))
 
+  // Apply leads limit filter (0 = all leads)
+  const filteredBusinesses = filterLeadsLimit > 0
+    ? filteredBusinessesAll.slice(0, filterLeadsLimit)
+    : filteredBusinessesAll
+
   // Count active filters
   const activeFiltersCount = [
     filterSearch.trim() !== '',
+    filterLeadsLimit > 0,
     filterScore > 0,
     filterCategory !== 'all',
     filterStatus !== 'all',
@@ -216,6 +233,7 @@ export default function MapDiscoveryPanel() {
   // Clear all filters
   const clearFilters = () => {
     setFilterSearch('')
+    setFilterLeadsLimit(0)
     setFilterScore(0)
     setFilterCategory('all')
     setFilterStatus('all')
@@ -238,7 +256,7 @@ export default function MapDiscoveryPanel() {
   // Reset to page 1 when filters/tab change
   useEffect(() => {
     setCurrentPage(1)
-  }, [filterSearch, filterScore, filterCategory, filterStatus, filterOutreachStatus, filterHasWebsite, filterHasEmail, filterHasPhone, filterRating, activeTab, searchResults.length, discoveredBusinesses.length])
+  }, [filterSearch, filterLeadsLimit, filterScore, filterCategory, filterStatus, filterOutreachStatus, filterHasWebsite, filterHasEmail, filterHasPhone, filterRating, activeTab, searchResults.length, discoveredBusinesses.length])
 
   // Ensure current page is valid
   useEffect(() => {
@@ -615,7 +633,7 @@ export default function MapDiscoveryPanel() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-5 lg:grid-cols-9 gap-4">
                 {/* Category Filter */}
                 <div>
                   <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
@@ -685,6 +703,31 @@ export default function MapDiscoveryPanel() {
                     `}
                   >
                     {OUTREACH_STATUS_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Leads Limit Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Leads Limit
+                  </label>
+                  <select
+                    value={filterLeadsLimit}
+                    onChange={(e) => setFilterLeadsLimit(parseInt(e.target.value))}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    {LEADS_LIMIT_OPTIONS.map(opt => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -816,7 +859,10 @@ export default function MapDiscoveryPanel() {
               {/* Filter Summary */}
               <div className={`mt-3 pt-3 border-t ${isDark ? 'border-gray-700' : 'border-gray-200'}`}>
                 <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                  Showing <span className="font-medium text-blue-500">{filteredBusinesses.length}</span> of {discoveredBusinesses.length} businesses
+                  Showing <span className="font-medium text-blue-500">{filteredBusinesses.length}</span> of {filteredBusinessesAll.length} filtered ({discoveredBusinesses.length} total)
+                  {filterLeadsLimit > 0 && filteredBusinessesAll.length > filterLeadsLimit && (
+                    <span className="ml-2 text-yellow-500">(Limited to {filterLeadsLimit} leads)</span>
+                  )}
                 </p>
               </div>
             </motion.div>
