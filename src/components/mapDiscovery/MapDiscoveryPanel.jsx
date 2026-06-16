@@ -26,11 +26,13 @@ import {
   HiOutlineTrendingUp,
   HiOutlineUserGroup,
   HiOutlineMail,
+  HiOutlinePhone,
   HiOutlineCheckCircle,
   HiOutlineChevronLeft,
   HiOutlineChevronRight,
   HiOutlineChevronDoubleLeft,
   HiOutlineChevronDoubleRight,
+  HiOutlineX,
 } from 'react-icons/hi'
 
 export default function MapDiscoveryPanel() {
@@ -50,6 +52,7 @@ export default function MapDiscoveryPanel() {
     stopDiscovery,
     analyzeOneBusiness,
     generateOnePitch,
+    sendPitch,
     skipBusiness,
     loadData,
     BUSINESS_CATEGORIES,
@@ -60,16 +63,22 @@ export default function MapDiscoveryPanel() {
   const [searchLocation, setSearchLocation] = useState(settings.locationString || '')
   const [searchCategory, setSearchCategory] = useState(settings.categories?.[0] || 'restaurant')
   const [searchRadius, setSearchRadius] = useState(settings.radiusKm || 10)
+  const [requireEmail, setRequireEmail] = useState(false)
+  const [requirePhone, setRequirePhone] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [selectedBusiness, setSelectedBusiness] = useState(null)
   const [searchResults, setSearchResults] = useState([])
   const [activeTab, setActiveTab] = useState('discover') // discover, results, history
 
   // Filter states
+  const [filterSearch, setFilterSearch] = useState('') // Search by name, email, address
   const [filterScore, setFilterScore] = useState(0)
   const [filterCategory, setFilterCategory] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
+  const [filterOutreachStatus, setFilterOutreachStatus] = useState('all') // all, none, queued, sent, replied
   const [filterHasWebsite, setFilterHasWebsite] = useState('all') // all, yes, no
+  const [filterHasEmail, setFilterHasEmail] = useState('all') // all, yes, no
+  const [filterHasPhone, setFilterHasPhone] = useState('all') // all, yes, no
   const [filterRating, setFilterRating] = useState(0)
   const [showFilters, setShowFilters] = useState(false)
 
@@ -90,6 +99,17 @@ export default function MapDiscoveryPanel() {
     { value: 'skipped', label: 'Skipped' },
   ]
 
+  // Outreach status options for filter
+  const OUTREACH_STATUS_OPTIONS = [
+    { value: 'all', label: 'All Outreach' },
+    { value: 'none', label: 'Not Contacted' },
+    { value: 'queued', label: 'In Queue' },
+    { value: 'sent', label: 'Email Sent' },
+    { value: 'opened', label: 'Opened' },
+    { value: 'replied', label: 'Replied' },
+    { value: 'failed', label: 'Failed' },
+  ]
+
   // Update settings when search params change
   useEffect(() => {
     if (searchLocation !== settings.locationString) {
@@ -107,6 +127,8 @@ export default function MapDiscoveryPanel() {
       radiusKm: searchRadius,
       limit: 50,
       saveResults: true,
+      requireEmail,
+      requirePhone,
     })
 
     if (result.success) {
@@ -121,12 +143,29 @@ export default function MapDiscoveryPanel() {
       locationString: searchLocation,
       categories: [searchCategory],
       radiusKm: searchRadius,
+      requireEmail,
+      requirePhone,
     })
   }
 
   // Filter businesses by all criteria
   const filteredBusinesses = discoveredBusinesses
     .filter(b => {
+      // Search filter - search in name, email, address, city
+      if (filterSearch.trim()) {
+        const searchLower = filterSearch.toLowerCase().trim()
+        const searchableFields = [
+          b.business_name,
+          b.email,
+          b.address,
+          b.city,
+          b.phone,
+        ].filter(Boolean).map(f => f.toLowerCase())
+
+        const matches = searchableFields.some(field => field.includes(searchLower))
+        if (!matches) return false
+      }
+
       // Score filter
       if (filterScore > 0 && (b.opportunity_score || 0) < filterScore) return false
 
@@ -136,9 +175,23 @@ export default function MapDiscoveryPanel() {
       // Status filter
       if (filterStatus !== 'all' && b.status !== filterStatus) return false
 
+      // Outreach status filter
+      if (filterOutreachStatus !== 'all') {
+        if (filterOutreachStatus === 'none' && b.outreachStatus) return false
+        if (filterOutreachStatus !== 'none' && b.outreachStatus !== filterOutreachStatus) return false
+      }
+
       // Has website filter
       if (filterHasWebsite === 'yes' && !b.website) return false
       if (filterHasWebsite === 'no' && b.website) return false
+
+      // Has email filter
+      if (filterHasEmail === 'yes' && !b.email) return false
+      if (filterHasEmail === 'no' && b.email) return false
+
+      // Has phone/WhatsApp filter
+      if (filterHasPhone === 'yes' && !b.phone) return false
+      if (filterHasPhone === 'no' && b.phone) return false
 
       // Rating filter
       if (filterRating > 0 && (b.average_rating || 0) < filterRating) return false
@@ -149,19 +202,27 @@ export default function MapDiscoveryPanel() {
 
   // Count active filters
   const activeFiltersCount = [
+    filterSearch.trim() !== '',
     filterScore > 0,
     filterCategory !== 'all',
     filterStatus !== 'all',
+    filterOutreachStatus !== 'all',
     filterHasWebsite !== 'all',
+    filterHasEmail !== 'all',
+    filterHasPhone !== 'all',
     filterRating > 0,
   ].filter(Boolean).length
 
   // Clear all filters
   const clearFilters = () => {
+    setFilterSearch('')
     setFilterScore(0)
     setFilterCategory('all')
     setFilterStatus('all')
+    setFilterOutreachStatus('all')
     setFilterHasWebsite('all')
+    setFilterHasEmail('all')
+    setFilterHasPhone('all')
     setFilterRating(0)
   }
 
@@ -177,7 +238,7 @@ export default function MapDiscoveryPanel() {
   // Reset to page 1 when filters/tab change
   useEffect(() => {
     setCurrentPage(1)
-  }, [filterScore, filterCategory, filterStatus, filterHasWebsite, filterRating, activeTab, searchResults.length, discoveredBusinesses.length])
+  }, [filterSearch, filterScore, filterCategory, filterStatus, filterOutreachStatus, filterHasWebsite, filterHasEmail, filterHasPhone, filterRating, activeTab, searchResults.length, discoveredBusinesses.length])
 
   // Ensure current page is valid
   useEffect(() => {
@@ -368,6 +429,42 @@ export default function MapDiscoveryPanel() {
             </div>
           </div>
 
+          {/* Contact Filters - Only fetch businesses with email/phone */}
+          <div className="flex flex-wrap items-center gap-4 mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
+            <span className={`text-sm font-medium ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+              Only fetch businesses with:
+            </span>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={requireEmail}
+                onChange={(e) => setRequireEmail(e.target.checked)}
+                className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className={`text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                <HiOutlineMail className="inline w-4 h-4 mr-1" />
+                Email
+              </span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={requirePhone}
+                onChange={(e) => setRequirePhone(e.target.checked)}
+                className="w-4 h-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
+              />
+              <span className={`text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                <HiOutlinePhone className="inline w-4 h-4 mr-1" />
+                Phone/WhatsApp
+              </span>
+            </label>
+            {(requireEmail || requirePhone) && (
+              <span className={`text-xs px-2 py-1 rounded-full ${isDark ? 'bg-yellow-500/20 text-yellow-400' : 'bg-yellow-100 text-yellow-700'}`}>
+                Results will be filtered
+              </span>
+            )}
+          </div>
+
           {/* Progress */}
           {isRunning && (
             <div className="mt-4">
@@ -486,7 +583,39 @@ export default function MapDiscoveryPanel() {
                 ${isDark ? 'bg-gray-800' : 'bg-white'} shadow-sm
               `}
             >
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+              {/* Search Input - Full Width */}
+              <div className="mb-4">
+                <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                  Search Businesses
+                </label>
+                <div className="relative">
+                  <HiOutlineSearch className={`absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 ${isDark ? 'text-gray-400' : 'text-gray-500'}`} />
+                  <input
+                    type="text"
+                    value={filterSearch}
+                    onChange={(e) => setFilterSearch(e.target.value)}
+                    placeholder="Search by name, email, address, city, phone..."
+                    className={`
+                      w-full pl-9 pr-4 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400'
+                        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  />
+                  {filterSearch && (
+                    <button
+                      onClick={() => setFilterSearch('')}
+                      className={`absolute right-3 top-1/2 -translate-y-1/2 ${isDark ? 'text-gray-400 hover:text-gray-300' : 'text-gray-500 hover:text-gray-700'}`}
+                    >
+                      <HiOutlineX className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
                 {/* Category Filter */}
                 <div>
                   <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
@@ -531,6 +660,31 @@ export default function MapDiscoveryPanel() {
                     `}
                   >
                     {STATUS_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Outreach Status Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Outreach
+                  </label>
+                  <select
+                    value={filterOutreachStatus}
+                    onChange={(e) => setFilterOutreachStatus(e.target.value)}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    {OUTREACH_STATUS_OPTIONS.map(opt => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -609,6 +763,52 @@ export default function MapDiscoveryPanel() {
                     <option value="all">All</option>
                     <option value="yes">Has Website</option>
                     <option value="no">No Website</option>
+                  </select>
+                </div>
+
+                {/* Has Email Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Email
+                  </label>
+                  <select
+                    value={filterHasEmail}
+                    onChange={(e) => setFilterHasEmail(e.target.value)}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    <option value="all">All</option>
+                    <option value="yes">Has Email</option>
+                    <option value="no">No Email</option>
+                  </select>
+                </div>
+
+                {/* Has Phone/WhatsApp Filter */}
+                <div>
+                  <label className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                    Phone/WhatsApp
+                  </label>
+                  <select
+                    value={filterHasPhone}
+                    onChange={(e) => setFilterHasPhone(e.target.value)}
+                    className={`
+                      w-full px-3 py-2 rounded-lg border text-sm
+                      ${isDark
+                        ? 'bg-gray-700 border-gray-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-900'
+                      }
+                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                    `}
+                  >
+                    <option value="all">All</option>
+                    <option value="yes">Has Phone</option>
+                    <option value="no">No Phone</option>
                   </select>
                 </div>
               </div>
@@ -861,6 +1061,7 @@ export default function MapDiscoveryPanel() {
             onClose={() => setSelectedBusiness(null)}
             onAnalyze={analyzeOneBusiness}
             onGeneratePitch={generateOnePitch}
+            onSendPitch={sendPitch}
             isDark={isDark}
           />
         )}

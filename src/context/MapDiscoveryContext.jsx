@@ -18,6 +18,7 @@ import {
   BUSINESS_STATUS,
   DEFAULT_SETTINGS,
 } from '../lib/mapDiscovery/autoDiscoveryEngine'
+import { queueEmail } from '../lib/intentPrediction/outreachQueue'
 import {
   searchBusinesses,
   geocodeLocation,
@@ -85,10 +86,49 @@ export const MapDiscoveryProvider = ({ children }) => {
 
     try {
       // Load discovered businesses
-      const businessesResult = await getDiscoveredBusinesses(user.id, { limit: 200 })
+      const businessesResult = await getDiscoveredBusinesses(user.id, { limit: 1000 })
       if (businessesResult.success) {
-        setDiscoveredBusinesses(businessesResult.businesses)
-        calculateStats(businessesResult.businesses)
+        // Fetch outreach statuses for all businesses
+        const businessEmails = businessesResult.businesses
+          .filter(b => b.email)
+          .map(b => b.email)
+
+        let outreachStatusMap = {}
+
+        if (businessEmails.length > 0) {
+          // Get outreach records for these emails
+          const { data: outreachRecords } = await supabase
+            .from('intent_outreach')
+            .select('contact_email, status, sent_at, scheduled_at')
+            .eq('user_id', user.id)
+            .in('contact_email', businessEmails)
+            .order('scheduled_at', { ascending: false })
+
+          // Create a map of email -> latest outreach status
+          if (outreachRecords) {
+            outreachRecords.forEach(record => {
+              // Only keep the latest status for each email
+              if (!outreachStatusMap[record.contact_email]) {
+                outreachStatusMap[record.contact_email] = {
+                  outreachStatus: record.status,
+                  sentAt: record.sent_at,
+                  scheduledAt: record.scheduled_at,
+                }
+              }
+            })
+          }
+        }
+
+        // Merge outreach status into businesses
+        const businessesWithOutreach = businessesResult.businesses.map(b => ({
+          ...b,
+          outreachStatus: outreachStatusMap[b.email]?.outreachStatus || null,
+          outreachSentAt: outreachStatusMap[b.email]?.sentAt || null,
+          outreachScheduledAt: outreachStatusMap[b.email]?.scheduledAt || null,
+        }))
+
+        setDiscoveredBusinesses(businessesWithOutreach)
+        calculateStats(businessesWithOutreach)
       }
 
       // Load discovery history
@@ -173,6 +213,8 @@ export const MapDiscoveryProvider = ({ children }) => {
         radiusKm: options.radiusKm || settings.radiusKm,
         limit: options.limit || 50,
         providers: settings.providers || ['geoapify', 'overpass'],
+        requireEmail: options.requireEmail || false,
+        requirePhone: options.requirePhone || false,
       })
 
       if (result.success) {
@@ -327,6 +369,61 @@ export const MapDiscoveryProvider = ({ children }) => {
     return result
   }, [])
 
+  // Send pitch email (queue it)
+  const sendPitch = useCallback(async (business, pitch) => {
+    if (!user) {
+      toast.error('Please login first')
+      return { success: false, error: 'Not authenticated' }
+    }
+
+    // Need email to send
+    const email = business.email || business.contact_email
+    if (!email) {
+      toast.error('No email found for this business')
+      return { success: false, error: 'No email address' }
+    }
+
+    try {
+      const result = await queueEmail({
+        userId: user.id,
+        subject: pitch.subject,
+        body: pitch.body,
+        emailType: 'initial',
+        contactEmail: email,
+        contactName: business.owner_name || business.business_name,
+        signalsUsed: ['map_discovery'],
+        mapDiscoveryBusinessId: business.id,
+      })
+
+      if (result.success) {
+        // Update business status
+        setDiscoveredBusinesses(prev =>
+          prev.map(b =>
+            b.id === business.id
+              ? { ...b, status: BUSINESS_STATUS.QUEUED }
+              : b
+          )
+        )
+
+        // Also update in database
+        await supabase
+          .from('map_discovered_businesses')
+          .update({ status: BUSINESS_STATUS.QUEUED })
+          .eq('id', business.id)
+
+        toast.success('Pitch email queued successfully!')
+      } else {
+        toast.error('Failed to queue email: ' + result.error)
+      }
+
+      return result
+    } catch (error) {
+      console.error('Error queueing pitch email:', error)
+      toast.error('Failed to queue pitch email')
+      return { success: false, error: error.message }
+    }
+  }, [user])
+
   const updateBusinessStatus = useCallback(async (businessId, newStatus) => {
     try {
       // Update in database
@@ -388,6 +485,7 @@ export const MapDiscoveryProvider = ({ children }) => {
     // Individual actions
     analyzeOneBusiness,
     generateOnePitch,
+    sendPitch,
     updateBusinessStatus,
     skipBusiness,
 

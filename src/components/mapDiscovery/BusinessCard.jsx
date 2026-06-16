@@ -19,7 +19,57 @@ import {
   HiOutlineX,
   HiOutlineCheck,
   HiOutlineCurrencyDollar,
+  HiOutlineClock,
+  HiOutlineCheckCircle,
+  HiOutlineMailOpen,
+  HiOutlineReply,
 } from 'react-icons/hi'
+
+// Outreach status config
+const OUTREACH_STATUS_CONFIG = {
+  queued: {
+    label: 'In Queue',
+    color: 'text-yellow-500',
+    bg: 'bg-yellow-500/10',
+    icon: HiOutlineClock,
+  },
+  sending: {
+    label: 'Sending...',
+    color: 'text-blue-500',
+    bg: 'bg-blue-500/10',
+    icon: HiOutlineMail,
+  },
+  sent: {
+    label: 'Email Sent',
+    color: 'text-green-500',
+    bg: 'bg-green-500/10',
+    icon: HiOutlineCheckCircle,
+  },
+  opened: {
+    label: 'Opened',
+    color: 'text-cyan-500',
+    bg: 'bg-cyan-500/10',
+    icon: HiOutlineMailOpen,
+  },
+  replied: {
+    label: 'Replied',
+    color: 'text-purple-500',
+    bg: 'bg-purple-500/10',
+    icon: HiOutlineReply,
+  },
+  failed: {
+    label: 'Failed',
+    color: 'text-red-500',
+    bg: 'bg-red-500/10',
+    icon: HiOutlineExclamationCircle,
+  },
+  paused: {
+    label: 'Paused',
+    color: 'text-gray-500',
+    bg: 'bg-gray-500/10',
+    icon: HiOutlineClock,
+  },
+}
 
 export default function BusinessCard({
   business,
@@ -100,7 +150,7 @@ export default function BusinessCard({
             <h3 className={`font-semibold text-lg truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
               {business.business_name}
             </h3>
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
               <span className={`text-xs px-2 py-0.5 rounded-full ${
                 isDark ? 'bg-gray-700 text-gray-300' : 'bg-gray-100 text-gray-600'
               }`}>
@@ -115,6 +165,16 @@ export default function BusinessCard({
                       ({business.review_count})
                     </span>
                   )}
+                </span>
+              )}
+              {/* Outreach Status Badge */}
+              {business.outreachStatus && OUTREACH_STATUS_CONFIG[business.outreachStatus] && (
+                <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full ${OUTREACH_STATUS_CONFIG[business.outreachStatus].bg} ${OUTREACH_STATUS_CONFIG[business.outreachStatus].color}`}>
+                  {(() => {
+                    const Icon = OUTREACH_STATUS_CONFIG[business.outreachStatus].icon
+                    return <Icon className="w-3 h-3" />
+                  })()}
+                  {OUTREACH_STATUS_CONFIG[business.outreachStatus].label}
                 </span>
               )}
             </div>
