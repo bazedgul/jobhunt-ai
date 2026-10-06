@@ -129,6 +129,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true
   }
 
+  // Lightweight content scripts, such as Hiring Cafe, delegate persistence to
+  // the service worker so that credentials never need to be exposed in-page.
+  if (message.type === 'SAVE_JOB') {
+    saveContentScriptJob(message.job)
+      .then(result => sendResponse(result))
+      .catch(error => sendResponse({ success: false, error: error.message }))
+    return true
+  }
+
   // Job saved notification
   if (message.action === 'jobSaved') {
     console.log('Job saved:', message.job)
@@ -278,6 +287,69 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true
   }
 })
+
+async function saveContentScriptJob(job) {
+  const authUser = await getValidAuthUser()
+  if (!authUser?.id) return { success: false, error: 'Please log in to the extension first.' }
+
+  const normalizedJob = {
+    title: String(job?.title || 'Untitled').slice(0, 255),
+    company: String(job?.company || 'Unknown').slice(0, 255),
+    location: String(job?.location || 'Remote').slice(0, 255),
+    description: String(job?.description || '').slice(0, 8000),
+    url: String(job?.url || '').slice(0, 500),
+    source: String(job?.source || 'hiringcafe').slice(0, 100),
+    status: 'saved',
+    user_id: authUser.id,
+    created_at: new Date().toISOString()
+  }
+  if (!normalizedJob.url) return { success: false, error: 'This job listing has no URL to save.' }
+
+  const storageKey = `savedJobs_${authUser.id}`
+  const stored = await chrome.storage.local.get(storageKey)
+  const savedJobs = stored[storageKey] || []
+  if (savedJobs.some(savedJob => savedJob.url === normalizedJob.url)) {
+    return { success: true, duplicate: true }
+  }
+
+  let savedJob = null
+  const config = await chrome.storage.local.get(['supabaseUrl', 'supabaseAnonKey'])
+  if (config.supabaseUrl && config.supabaseAnonKey && authUser.access_token) {
+    try {
+      const response = await fetch(`${config.supabaseUrl}/rest/v1/jobs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authUser.access_token}`,
+          'apikey': config.supabaseAnonKey,
+          'Prefer': 'return=representation'
+        },
+        body: JSON.stringify(normalizedJob)
+      })
+      if (response.ok) savedJob = (await response.json())[0] || null
+      else console.warn('JobHunt AI: content-script job sync failed:', response.status)
+    } catch (error) {
+      console.warn('JobHunt AI: content-script job sync unavailable:', error.message)
+    }
+  }
+
+  const finalJob = savedJob || {
+    ...normalizedJob,
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
+  }
+  savedJobs.unshift(finalJob)
+  await chrome.storage.local.set({ [storageKey]: savedJobs })
+
+  const universalKey = 'jobHuntAI_savedJobs'
+  const universalStored = await chrome.storage.local.get(universalKey)
+  const universalJobs = universalStored[universalKey] || []
+  universalJobs.unshift({ ...finalJob, savedAt: new Date().toISOString() })
+  await chrome.storage.local.set({ [universalKey]: universalJobs })
+
+  await updateBadge(authUser.id)
+  await notifyDashboard(finalJob)
+  return { success: true, synced: !!savedJob }
+}
 
 // Update extension badge with job count
 async function updateBadge(userId) {

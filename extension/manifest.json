@@ -39,6 +39,11 @@
     "https://www.weworkremotely.com/*",
     "https://www.guru.com/*",
     "https://guru.com/*",
+    "https://hiring.cafe/*",
+    "https://*.hiring.cafe/*",
+    "https://boards.greenhouse.io/*",
+    "https://job-boards.greenhouse.io/*",
+    "https://jobs.lever.co/*",
     "http://localhost:*/*",
     "https://jobhunt-ai-eight.vercel.app/*"
   ],
@@ -182,6 +187,14 @@
       ],
       "js": ["content/guru.js"],
       "css": ["content/styles.css"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://hiring.cafe/*",
+        "https://*.hiring.cafe/*"
+      ],
+      "js": ["content/hiringcafe.js"],
       "run_at": "document_end"
     }
   ]
