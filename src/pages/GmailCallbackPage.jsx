@@ -8,6 +8,21 @@ import { useAuth } from '../context/AuthContext'
 import { useGmail } from '../context/GmailContext'
 import { supabase } from '../lib/supabase'
 
+// Immediately capture code from URL before React can interfere
+const captureCodeFromUrl = () => {
+  const params = new URLSearchParams(window.location.search)
+  const code = params.get('code')
+  if (code) {
+    console.log('[GmailCallback] Captured code immediately:', code.substring(0, 20) + '...')
+    sessionStorage.setItem('gmail_oauth_code', code)
+    return code
+  }
+  return sessionStorage.getItem('gmail_oauth_code')
+}
+
+// Run immediately on script load
+const initialCode = captureCodeFromUrl()
+
 const GmailCallbackPage = () => {
   const { user, loading: authLoading } = useAuth()
   const { handleOAuthCallback } = useGmail()
@@ -15,18 +30,27 @@ const GmailCallbackPage = () => {
   const [message, setMessage] = useState('Connecting Gmail...')
   const processedRef = useRef(false)
   const retryCountRef = useRef(0)
+  const codeRef = useRef(initialCode) // Store the code in a ref
 
   useEffect(() => {
     const processCallback = async () => {
       // Prevent double processing
       if (processedRef.current) return
 
-      // Get the authorization code from URL
-      const params = new URLSearchParams(window.location.search)
-      const code = params.get('code')
-      const error = params.get('error')
+      // Get the authorization code - try multiple sources
+      let params = new URLSearchParams(window.location.search)
+      let code = params.get('code') || codeRef.current || sessionStorage.getItem('gmail_oauth_code')
+      let error = params.get('error')
+
+      // Clear saved code after reading
+      if (code) {
+        sessionStorage.removeItem('gmail_oauth_code')
+      }
 
       console.log('=== Gmail Callback ===')
+      console.log('Full URL:', window.location.href)
+      console.log('Search params:', window.location.search)
+      console.log('Hash:', window.location.hash)
       console.log('Code:', code ? 'YES' : 'NO')
       console.log('Error:', error)
       console.log('User:', user?.email || 'NULL')
@@ -35,14 +59,37 @@ const GmailCallbackPage = () => {
       // Handle error from Google
       if (error) {
         setStatus('error')
-        setMessage(`Google Error: ${error}`)
+        const errorDesc = params.get('error_description') || error
+        setMessage(`Google Error: ${errorDesc}`)
         return
       }
 
-      // No code received
+      // No code received - user probably navigated here directly
       if (!code) {
+        // Check if this is a direct navigation (no referrer from Google)
+        const isDirectNavigation = !document.referrer.includes('google.com') &&
+                                   !document.referrer.includes('accounts.google')
+
+        if (isDirectNavigation && window.location.search === '') {
+          console.log('Direct navigation detected, redirecting to dashboard')
+          setStatus('error')
+          setMessage('Please use the "Connect Gmail" button to connect your Gmail account.')
+          return
+        }
+
+        // Try to get from hash (some redirects use fragment)
+        const hashParams = new URLSearchParams(window.location.hash.substring(1))
+        const hashCode = hashParams.get('code')
+
+        if (hashCode) {
+          console.log('Found code in hash fragment')
+          window.location.href = `${window.location.pathname}?code=${hashCode}`
+          return
+        }
+
         setStatus('error')
-        setMessage('No authorization code received')
+        setMessage('Gmail authorization failed. Please check that the redirect URI is configured correctly in Google Cloud Console.')
+        console.error('No code in URL. Referrer:', document.referrer)
         return
       }
 
@@ -145,12 +192,16 @@ const GmailCallbackPage = () => {
                 processedRef.current = false
                 setStatus('processing')
                 setMessage('Retrying...')
-                window.location.reload()
+                // Go back to dashboard and try connect again
+                window.location.href = '/'
               }}
               className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600"
             >
-              Retry
+              Try Again
             </button>
+            <p className="text-xs text-gray-500 mt-3">
+              Expected redirect: {window.location.origin}/gmail-callback
+            </p>
           </div>
         )}
       </div>

@@ -47,6 +47,7 @@ const Icons = {
 // Template types
 const TEMPLATE_TYPES = [
   { id: 'cold_outreach', label: 'Cold Outreach', color: 'blue' },
+  { id: 'map_discovery', label: 'Map Discovery', color: 'teal' },
   { id: 'follow_up', label: 'Follow Up', color: 'orange' },
   { id: 'proposal', label: 'Proposal', color: 'purple' },
   { id: 'thank_you', label: 'Thank You', color: 'green' },

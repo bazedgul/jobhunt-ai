@@ -10,31 +10,37 @@ import { aiJSON } from './ai/aiClient'
 // SENDER PROFILE - Customize this for YOUR business
 // =====================================================
 export const SENDER_PROFILE = {
-  name: 'Your Name', // Will be replaced by user
+  name: 'Bazed Gul',
   business_name: 'Digital Solutions',
-  role: 'Digital Consultant',
+  role: 'Full-Stack Developer',
 
   // What you offer
   services: [
     'Professional Website Design & Development',
     'E-commerce & Online Ordering Systems',
+    'Custom Web Applications',
+    'Business Automation Tools',
     'SEO & Google Rankings',
-    'Social Media Management',
     'Google My Business Optimization',
-    'POS Systems Integration',
     'Online Booking Systems',
-    'Email Marketing Setup',
+    'AI-Powered Solutions',
   ],
 
   // Your value proposition
-  value_prop: 'I help local businesses get more customers through professional online presence',
+  value_prop: 'I help local businesses get more customers through professional online presence and automation',
 
   // Experience/credibility
-  credibility: '5+ years helping local businesses grow online',
+  credibility: 'Full-stack developer with proven track record - built JobHunt AI from scratch',
 
   // Contact info (optional)
   phone: '',
   website: '',
+
+  // Profile links - showcase your work
+  portfolio: 'https://bazed-portfolio.vercel.app',
+  github: 'https://github.com/bazedgul',
+  linkedin: 'https://www.linkedin.com/in/bazedgul',
+  own_product: 'https://jobhunt-ai-eight.vercel.app',
 
   // Signature style
   signature_style: 'professional', // professional, friendly, minimal
@@ -467,13 +473,24 @@ The client is from ${country}. Subject line AND body must be in ${language}.`
 4. **Your Solution (2-3 lines):** How you can help fix these specific problems
 5. **Your Intro (2-3 lines):** Brief intro about yourself and what you do
 6. **CTA (1-2 lines):** Soft call to action (free consultation, quick call)
-7. **Professional Signature:** Name, role, contact
+7. **Professional Signature with Links:** Name, role, and include 2-3 profile links (portfolio, LinkedIn, live product)
+
+**SIGNATURE FORMAT:**
+Include profile links to show credibility. Example:
+---
+Best,
+[Name]
+[Role]
+Portfolio: [link]
+LinkedIn: [link]
+See my work: [live product link]
 
 **TONE:** Professional consultant who genuinely wants to help, NOT a pushy salesperson.
 - Be specific, not generic
 - Show you've done research
 - Don't be desperate or salesy
 - Don't use "I hope this email finds you well"
+- Include profile links to establish credibility
 
 **AVOID:** Spam words like "FREE!!!", "ACT NOW", "LIMITED TIME"${languageInstruction}`,
 
@@ -537,6 +554,12 @@ ${brokenSummary || '- Need to identify specific issues'}
 ${sender.phone ? `**Phone:** ${sender.phone}` : ''}
 ${sender.website ? `**Website:** ${sender.website}` : ''}
 
+=== SENDER'S PROFILE LINKS (include 2-3 most relevant in signature) ===
+${sender.portfolio ? `**Portfolio:** ${sender.portfolio}` : ''}
+${sender.github ? `**GitHub:** ${sender.github}` : ''}
+${sender.linkedin ? `**LinkedIn:** ${sender.linkedin}` : ''}
+${sender.own_product ? `**Live Product:** ${sender.own_product} (JobHunt AI - built from scratch)` : ''}
+
 === EMAIL INSTRUCTIONS ===
 ${templateInstructions[templateType] || templateInstructions.cold_outreach}
 
@@ -570,7 +593,10 @@ Your emails are:
 - Start with a personalized observation about THEIR business
 - List their specific issues clearly
 - Explain how YOU can help
-- End with a professional signature block
+- End with a professional signature block that includes:
+  - Name and role
+  - 2-3 profile links (portfolio, LinkedIn, live product) to establish credibility
+  - Links should be on separate lines for readability
 
 **Subject Line Rules:**
 - Be specific to their business or issue

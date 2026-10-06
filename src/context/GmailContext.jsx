@@ -126,7 +126,16 @@ export const GmailProvider = ({ children }) => {
   // CONNECT GMAIL
   // =====================================================
   const connectGmail = useCallback(() => {
+    console.log('=== Connect Gmail clicked ===')
     const authUrl = getGmailOAuthUrl()
+
+    if (!authUrl) {
+      console.error('Failed to generate OAuth URL')
+      toast.error('Failed to start Gmail connection. Check console for details.')
+      return
+    }
+
+    console.log('Redirecting to:', authUrl)
     // Direct redirect instead of popup (avoids COOP issues)
     window.location.href = authUrl
   }, [])

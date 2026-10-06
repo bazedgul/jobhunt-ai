@@ -10,6 +10,7 @@ import {
   FEATURE_PROVIDERS,
   getProvider,
   getProviderApiKey,
+  getAllProviderKeys,
   hasValidApiKey,
 } from './providers'
 import { fetchWithTimeout } from '../utils/fetchWithTimeout'
@@ -88,37 +89,48 @@ export const aiChat = async ({
 
   for (const tryProviderId of providersToTry) {
     const tryProvider = getProvider(tryProviderId)
-    const apiKey = getProviderApiKey(tryProviderId)
 
-    if (!apiKey) {
+    // Get all available keys for this provider
+    const allKeys = getAllProviderKeys(tryProviderId)
+
+    if (allKeys.length === 0) {
       console.log(`Skipping ${tryProviderId}: No API key`)
       continue
     }
 
-    try {
-      const response = await callProvider(tryProvider, apiKey, {
-        messages,
-        jsonMode,
-        temperature,
-        maxTokens,
-      })
+    // Try each key for this provider
+    for (const apiKey of allKeys) {
+      try {
+        const response = await callProvider(tryProvider, apiKey, {
+          messages,
+          jsonMode,
+          temperature,
+          maxTokens,
+        })
 
-      return {
-        ...response,
-        provider: tryProviderId,
-      }
-    } catch (error) {
-      console.error(`AI Error (${tryProviderId}):`, error.message)
-      lastError = error
+        return {
+          ...response,
+          provider: tryProviderId,
+        }
+      } catch (error) {
+        console.error(`AI Error (${tryProviderId}):`, error.message)
+        lastError = error
 
-      if (!settings.autoFallback) {
-        throw error
+        // If rate limited, try next key
+        if (error.message?.toLowerCase().includes('rate limit')) {
+          console.log(`Rate limited on ${tryProviderId}, trying next key...`)
+          continue
+        }
+
+        if (!settings.autoFallback) {
+          throw error
+        }
+        // Continue to next key/provider
       }
-      // Continue to next provider
     }
   }
 
-  throw lastError || new Error('No AI providers available')
+  throw lastError || new Error('No AI providers available. Please configure at least one API key: VITE_GROQ_API_KEY, VITE_GEMINI_API_KEY, or VITE_OPENROUTER_API_KEY')
 }
 
 /**
@@ -130,6 +142,11 @@ const callProvider = async (provider, apiKey, options) => {
   // Handle Google Gemini separately (different API format)
   if (provider.isGemini) {
     return callGemini(provider, apiKey, options)
+  }
+
+  // Handle Cohere separately (different API format)
+  if (provider.isCohere) {
+    return callCohere(provider, apiKey, options)
   }
 
   const headers = {
@@ -173,6 +190,57 @@ const callProvider = async (provider, apiKey, options) => {
     parsed: jsonMode ? JSON.parse(content) : null,
     usage: data.usage,
     model: data.model,
+  }
+}
+
+/**
+ * Call Cohere API (different format)
+ */
+const callCohere = async (provider, apiKey, options) => {
+  const { messages, temperature, maxTokens } = options
+
+  // Convert messages to Cohere format
+  const chatHistory = messages.slice(0, -1).map(msg => ({
+    role: msg.role === 'assistant' ? 'CHATBOT' : 'USER',
+    message: msg.content,
+  }))
+
+  const lastMessage = messages[messages.length - 1]
+
+  const body = {
+    model: provider.model,
+    message: lastMessage.content,
+    chat_history: chatHistory,
+    temperature,
+    max_tokens: maxTokens,
+  }
+
+  const response = await fetchWithTimeout(provider.url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  }, AI_TIMEOUT)
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    throw new Error(error.message || `Cohere API error: ${response.status}`)
+  }
+
+  const data = await response.json()
+  const content = data.text
+
+  if (!content) {
+    throw new Error('No content in Cohere response')
+  }
+
+  return {
+    content,
+    parsed: null, // Cohere doesn't support JSON mode natively
+    usage: data.meta?.tokens,
+    model: provider.model,
   }
 }
 
@@ -235,7 +303,25 @@ const callGemini = async (provider, apiKey, options) => {
  */
 export const aiJSON = async (options) => {
   const response = await aiChat({ ...options, jsonMode: true })
-  return response.parsed
+
+  // If already parsed, return it
+  if (response.parsed) {
+    return response.parsed
+  }
+
+  // Otherwise, try to parse the content manually
+  try {
+    // Extract JSON from content (handle markdown code blocks)
+    let content = response.content
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/)
+    if (jsonMatch) {
+      content = jsonMatch[1]
+    }
+    return JSON.parse(content.trim())
+  } catch (e) {
+    console.error('Failed to parse JSON from response:', e)
+    throw new Error('Failed to parse JSON response from AI')
+  }
 }
 
 /**

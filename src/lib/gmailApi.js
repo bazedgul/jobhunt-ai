@@ -154,17 +154,29 @@ export function getGmailOAuthUrl() {
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
   const redirectUri = `${window.location.origin}/gmail-callback`
 
+  console.log('=== Gmail OAuth URL Generation ===')
+  console.log('Client ID:', clientId ? clientId.substring(0, 20) + '...' : 'MISSING!')
+  console.log('Redirect URI:', redirectUri)
+
+  if (!clientId) {
+    console.error('VITE_GOOGLE_CLIENT_ID is not set!')
+    alert('Google Client ID is not configured. Please check environment variables.')
+    return null
+  }
+
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: 'code',
     scope: GMAIL_SCOPES.join(' '),
     access_type: 'offline',
-    prompt: 'consent',
+    prompt: 'select_account consent', // Force account selection + consent
     state: crypto.randomUUID(), // CSRF protection
   })
 
-  return `${GOOGLE_OAUTH_BASE}?${params.toString()}`
+  const url = `${GOOGLE_OAUTH_BASE}?${params.toString()}`
+  console.log('OAuth URL:', url)
+  return url
 }
 
 /**

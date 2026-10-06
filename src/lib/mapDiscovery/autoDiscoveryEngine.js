@@ -28,6 +28,8 @@ export const DEFAULT_SETTINGS = {
   minRating: 3.5,
   minReviews: 10,
   mustBeMissing: [], // ['website', 'ordering', 'booking']
+  requireEmail: false,  // Only discover businesses with email
+  requirePhone: false,  // Only discover businesses with phone/WhatsApp
 
   // Budget
   minBudget: 200,
@@ -360,20 +362,49 @@ export async function generatePitch(business, analysis) {
     phone: business.phone,
   }
 
-  // Call existing email generator
-  const emailResult = await generateOutreachEmail(client, analysis, 'cold_outreach', false)
+  try {
+    // Call existing email generator
+    const emailResult = await generateOutreachEmail(client, analysis, 'cold_outreach', false)
 
-  if (!emailResult.success) {
+    if (!emailResult.success) {
+      // Check if it's an API key issue
+      const errorMsg = emailResult.error?.toLowerCase() || ''
+      if (errorMsg.includes('no ai providers') || errorMsg.includes('no api key') || errorMsg.includes('401') || errorMsg.includes('invalid')) {
+        return {
+          success: false,
+          error: 'AI API key not configured. Please add VITE_GROQ_API_KEY in Vercel environment variables. Get a free key at console.groq.com',
+          pitch: null,
+        }
+      }
+      return {
+        success: false,
+        error: emailResult.error,
+        pitch: null,
+      }
+    }
+
+    return {
+      success: true,
+      pitch: emailResult.data,
+    }
+  } catch (error) {
+    console.error('Generate pitch error:', error)
+
+    // Check for common API key errors
+    const errorMsg = error.message?.toLowerCase() || ''
+    if (errorMsg.includes('no ai providers') || errorMsg.includes('no api key') || errorMsg.includes('401') || errorMsg.includes('invalid')) {
+      return {
+        success: false,
+        error: 'AI API key not configured. Please add VITE_GROQ_API_KEY in Vercel environment variables. Get a free key at console.groq.com',
+        pitch: null,
+      }
+    }
+
     return {
       success: false,
-      error: emailResult.error,
+      error: error.message || 'Failed to generate pitch',
       pitch: null,
     }
-  }
-
-  return {
-    success: true,
-    pitch: emailResult.data,
   }
 }
 
@@ -566,6 +597,8 @@ export async function runAutoDiscovery(userId, settings, callbacks = {}) {
           radiusKm: mergedSettings.radiusKm,
           limit: 100,
           providers: mergedSettings.providers,
+          requireEmail: mergedSettings.requireEmail || false,
+          requirePhone: mergedSettings.requirePhone || false,
         }
       )
 

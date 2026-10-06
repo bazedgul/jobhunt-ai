@@ -418,6 +418,8 @@ export async function searchBusinesses(locationString, category, options = {}) {
     radiusKm = 10,
     limit = 100,
     providers = ['geoapify', 'overpass'], // Default to free providers
+    requireEmail = false,  // Only return businesses with email
+    requirePhone = false,  // Only return businesses with phone/WhatsApp
   } = options
 
   // First, geocode the location
@@ -459,14 +461,25 @@ export async function searchBusinesses(locationString, category, options = {}) {
   }
 
   // Deduplicate by name + approximate location
-  const uniqueBusinesses = deduplicateBusinesses(allBusinesses)
+  let uniqueBusinesses = deduplicateBusinesses(allBusinesses)
+
+  // Apply contact filters
+  if (requireEmail || requirePhone) {
+    uniqueBusinesses = uniqueBusinesses.filter(b => {
+      if (requireEmail && !b.email) return false
+      if (requirePhone && !b.phone) return false
+      return true
+    })
+  }
 
   return {
     success: uniqueBusinesses.length > 0,
     businesses: uniqueBusinesses,
     total: uniqueBusinesses.length,
+    totalBeforeFilter: allBusinesses.length,
     location: location,
     providers: usedProviders,
+    filters: { requireEmail, requirePhone },
   }
 }
 

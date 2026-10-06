@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase'
 import toast from 'react-hot-toast'
 import { analyzeClientBusiness, generateOutreachEmail, detectLanguageFromLocation } from '../lib/businessAnalyzerAI'
 import { enrichClientContacts, mergeEnrichedData } from '../lib/contactEnricher'
+import { DEFAULT_EMAIL_TEMPLATES } from '../lib/emailTemplateService'
 import {
   getPendingFollowUps,
   getDueFollowUps,
@@ -342,6 +343,8 @@ export const FreelancingProvider = ({ children }) => {
     if (!user || !isSuperAdmin) return
 
     try {
+      let userTemplates = []
+
       if (supabase) {
         const { data, error } = await supabase
           .from('freelancing_templates')
@@ -349,14 +352,31 @@ export const FreelancingProvider = ({ children }) => {
           .order('created_at', { ascending: false })
 
         if (!error) {
-          setTemplates(data || [])
+          userTemplates = data || []
         }
       } else {
         const stored = localStorage.getItem('freelancing_templates')
         if (stored) {
-          setTemplates(JSON.parse(stored))
+          userTemplates = JSON.parse(stored)
         }
       }
+
+      // Merge user templates with default templates (defaults at the end)
+      const defaultTemplatesFormatted = (DEFAULT_EMAIL_TEMPLATES || []).map(t => ({
+        ...t,
+        type: t.category,
+        content: t.body,
+        times_used: 0,
+        is_default: true
+      }))
+
+      // Filter out defaults that user has customized (by name)
+      const userTemplateNames = userTemplates.map(t => t.name)
+      const filteredDefaults = defaultTemplatesFormatted.filter(
+        d => !userTemplateNames.includes(d.name)
+      )
+
+      setTemplates([...userTemplates, ...filteredDefaults])
     } catch (err) {
       console.error('Failed to load templates:', err)
     }

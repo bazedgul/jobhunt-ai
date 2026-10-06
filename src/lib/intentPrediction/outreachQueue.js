@@ -174,8 +174,8 @@ function getWarmupMultiplier(warmupStartedAt) {
  * Queue an email for sending
  */
 export async function queueEmail({
-  companyId,
-  contactId,
+  companyId = null,
+  contactId = null,
   userId,
   subject,
   body,
@@ -188,31 +188,47 @@ export async function queueEmail({
   contactEmail = null,
   contactName = null,
   contactTitle = null,
+  // For Map Discovery - store reference without FK constraint
+  mapDiscoveryBusinessId = null,
 }) {
   // Calculate scheduled time if not provided
   if (!scheduledAt) {
     scheduledAt = await calculateNextSendTime(userId)
   }
 
+  // Build insert object - only include company_id if it's a valid intent_companies ID
+  const insertData = {
+    user_id: userId,
+    subject,
+    body,
+    email_type: emailType,
+    status: 'queued',
+    scheduled_at: scheduledAt,
+    sequence_id: sequenceId,
+    sequence_position: sequencePosition,
+    signals_used: signalsUsed,
+    // Store contact info directly for reliability
+    contact_email: contactEmail,
+    contact_name: contactName,
+    contact_title: contactTitle,
+  }
+
+  // Only add company_id if provided (for Intent Prediction companies)
+  if (companyId) {
+    insertData.company_id = companyId
+  }
+  if (contactId) {
+    insertData.contact_id = contactId
+  }
+
+  // For map discovery, we store the source in signals_used array
+  if (mapDiscoveryBusinessId && !signalsUsed.includes('map_discovery')) {
+    insertData.signals_used = [...signalsUsed, 'map_discovery']
+  }
+
   const { data, error } = await supabase
     .from('intent_outreach')
-    .insert({
-      company_id: companyId,
-      contact_id: contactId || null,
-      user_id: userId,
-      subject,
-      body,
-      email_type: emailType,
-      status: 'queued',
-      scheduled_at: scheduledAt,
-      sequence_id: sequenceId,
-      sequence_position: sequencePosition,
-      signals_used: signalsUsed,
-      // Store contact info directly for reliability
-      contact_email: contactEmail,
-      contact_name: contactName,
-      contact_title: contactTitle,
-    })
+    .insert(insertData)
     .select()
     .single()
 
