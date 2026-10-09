@@ -58,7 +58,7 @@ export async function getSignalsFeed(userId, options = {}) {
   try {
     const { data, error } = await supabase
       .from('company_signals')
-      .select('id, type, strength, summary, evidence_url, detected_at, company_id, target_companies(name, domain)')
+      .select('id, type, strength, summary, evidence_url, detected_at, source_type, source_published_at, first_seen_at, last_seen_at, company_id, target_companies(name, domain)')
       .eq('user_id', userId)
       .order('detected_at', { ascending: false })
       .limit(limit)
@@ -93,7 +93,7 @@ export async function getHiringAlerts(userId, options = {}) {
   try {
     let query = supabase
       .from('hiring_alerts')
-      .select('id, alert_type, score, previous_score, reasons, is_read, created_at, company_id, target_companies(name, domain)')
+      .select('id, alert_type, score, previous_score, reasons, is_read, feedback, created_at, company_id, target_companies(name, domain)')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(options.limit ?? 20)
@@ -125,6 +125,31 @@ export async function markAlertRead(userId, alertId) {
     const { error } = await supabase
       .from('hiring_alerts')
       .update({ is_read: true })
+      .eq('id', alertId)
+      .eq('user_id', userId)
+    if (error) throw error
+    return { error: null }
+  } catch (err) {
+    return { error: err }
+  }
+}
+
+/**
+ * Record whether an alert was useful ('useful' | 'not_useful' | null to clear).
+ * Feeds the spec 4.3 I feedback loop so alert quality can be tuned.
+ * @param {string} userId
+ * @param {string} alertId
+ * @param {'useful'|'not_useful'|null} feedback
+ */
+export async function setAlertFeedback(userId, alertId, feedback) {
+  if (!userId || !alertId) return { error: new Error('User ID and alert ID are required') }
+  if (feedback !== null && feedback !== 'useful' && feedback !== 'not_useful') {
+    return { error: new Error('Invalid feedback value') }
+  }
+  try {
+    const { error } = await supabase
+      .from('hiring_alerts')
+      .update({ feedback })
       .eq('id', alertId)
       .eq('user_id', userId)
     if (error) throw error
@@ -180,6 +205,7 @@ export default {
   getSignalsFeed,
   getHiringAlerts,
   markAlertRead,
+  setAlertFeedback,
   getHiddenMarketSettings,
   updateHiddenMarketSettings,
 }

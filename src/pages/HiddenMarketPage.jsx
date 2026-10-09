@@ -24,6 +24,7 @@ import {
   getHiringAlerts,
   getHiddenMarketSettings,
   markAlertRead,
+  setAlertFeedback,
   updateHiddenMarketSettings,
 } from '../services/hiddenMarket/hiringSignalsService'
 import NetworkTab from '../components/hiddenMarket/NetworkTab'
@@ -212,6 +213,16 @@ export default function HiddenMarketPage({ setActiveTab }) {
     await markAlertRead(user.id, alertId)
   }
 
+  const handleAlertFeedback = async (alertId, feedback) => {
+    if (!user?.id) return
+    const next = feedback === 'useful' ? 'not_useful' : 'useful'
+    const prevValue = alerts.find(a => a.id === alertId)?.feedback || null
+    const value = prevValue === feedback ? next : feedback
+    setAlerts(prev => prev.map(a => (a.id === alertId ? { ...a, feedback: value } : a)))
+    const { error } = await setAlertFeedback(user.id, alertId, value)
+    if (error) toast.error('Failed to save alert feedback')
+  }
+
   // Count & quota checks
   const totalCount = companies.length
   const isAtLimit = totalCount >= companyLimit
@@ -355,7 +366,7 @@ export default function HiddenMarketPage({ setActiveTab }) {
               <div>
                 <h1 className="text-2xl font-bold tracking-tight">Hidden Job Market Engine</h1>
                 <p className="text-sm text-slate-400">
-                  Track target companies and detect unlisted hiring signals 1–3 weeks before public job postings.
+                  Track target companies and monitor public hiring signals. These are evidence-based indicators, not predictions of who will hire.
                 </p>
               </div>
             </div>
@@ -462,12 +473,36 @@ export default function HiddenMarketPage({ setActiveTab }) {
                       ({alert.alert_type === 'score_jump' ? 'sharp rise' : 'crossed threshold'})
                     </span>
                   </span>
-                  <button
-                    onClick={() => handleDismissAlert(alert.id)}
-                    className="px-2 py-0.5 rounded text-[10px] border border-amber-500/30 text-amber-300 hover:bg-amber-500/20"
-                  >
-                    Dismiss
-                  </button>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => handleAlertFeedback(alert.id, 'useful')}
+                      title="This alert was useful"
+                      className={`px-2 py-0.5 rounded text-[10px] border transition-colors ${
+                        alert.feedback === 'useful'
+                          ? 'bg-emerald-500/25 border-emerald-500/50 text-emerald-200'
+                          : 'border-slate-600 text-slate-300 hover:bg-slate-700/50'
+                      }`}
+                    >
+                      Useful
+                    </button>
+                    <button
+                      onClick={() => handleAlertFeedback(alert.id, 'not_useful')}
+                      title="This alert was not useful"
+                      className={`px-2 py-0.5 rounded text-[10px] border transition-colors ${
+                        alert.feedback === 'not_useful'
+                          ? 'bg-rose-500/25 border-rose-500/50 text-rose-200'
+                          : 'border-slate-600 text-slate-300 hover:bg-slate-700/50'
+                      }`}
+                    >
+                      Not useful
+                    </button>
+                    <button
+                      onClick={() => handleDismissAlert(alert.id)}
+                      className="px-2 py-0.5 rounded text-[10px] border border-amber-500/30 text-amber-300 hover:bg-amber-500/20"
+                    >
+                      Dismiss
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -549,7 +584,7 @@ export default function HiddenMarketPage({ setActiveTab }) {
                     <th className="py-3 px-4">GitHub Org</th>
                     <th className="py-3 px-4">Priority</th>
                     <th className="py-3 px-4">Source</th>
-                    <th className="py-3 px-4">Hiring Score</th>
+                    <th className="py-3 px-4">Hiring Signal Strength</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -626,8 +661,23 @@ export default function HiddenMarketPage({ setActiveTab }) {
                           {company.hiring_reasons?.length > 0 && (
                             <ul className="text-[11px] text-slate-400 space-y-0.5">
                               {company.hiring_reasons.slice(0, 3).map((reason, idx) => (
-                                <li key={idx} className="truncate max-w-[220px]" title={reason.note}>
-                                  • {reason.note}
+                                <li key={idx} className="truncate max-w-[260px]" title={reason.note}>
+                                  • {reason.note}{' '}
+                                  {reason.evidence_url ? (
+                                    <a
+                                      href={reason.evidence_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-cyan-400 hover:underline"
+                                    >
+                                      evidence
+                                    </a>
+                                  ) : (
+                                    <span className="text-slate-500 italic">(inference)</span>
+                                  )}
+                                  {reason.clustered_count > 1 && (
+                                    <span className="text-slate-500"> · {reason.clustered_count} reports</span>
+                                  )}
                                 </li>
                               ))}
                             </ul>
@@ -706,6 +756,15 @@ export default function HiddenMarketPage({ setActiveTab }) {
                             <span className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border ${meta.cls}`}>
                               {meta.label}
                             </span>
+                            {sig.source_type === 'ats' ? (
+                              <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">
+                                Official listing
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full border bg-slate-500/15 text-slate-300 border-slate-500/30">
+                                Indirect signal
+                              </span>
+                            )}
                             <span className="text-sm font-semibold text-slate-100">{sig.company_name}</span>
                             <span className="text-xs text-slate-500">
                               {sig.detected_at ? new Date(sig.detected_at).toLocaleDateString() : ''}

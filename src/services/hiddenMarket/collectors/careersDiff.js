@@ -20,6 +20,7 @@ import {
   SIGNAL_BOT_USER_AGENT,
 } from './collectorUtils.js'
 import { aiChat } from '../../../lib/ai/aiClient.js'
+import { wrapUntrusted, PROMPT_SAFETY_GUIDANCE } from '../../../lib/ai/promptSafety.js'
 
 /**
  * Collect hiring signals from company careers page diff
@@ -130,10 +131,10 @@ export async function collect(company, config = {}) {
       const prompt = `You are an honest job market signal analyzer. Extract any newly opened job titles or positions mentioned in the following text from a company's careers page update.
 Return ONLY valid JSON format: { "roles": ["Job Title 1", "Job Title 2"] }. If no specific job titles are found, return { "roles": [] }.
 
+${PROMPT_SAFETY_GUIDANCE}
+
 Careers update text:
-"""
-${addedText.substring(0, 3000)}
-"""`
+${wrapUntrusted(addedText.substring(0, 3000), 'careers_page')}`
 
       const aiResponse = await aiChat({
         feature: 'default',

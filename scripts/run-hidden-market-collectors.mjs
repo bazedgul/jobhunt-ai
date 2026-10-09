@@ -23,6 +23,7 @@ import * as newsRss from '../src/services/hiddenMarket/collectors/newsRss.js'
 import * as fundingBridge from '../src/services/hiddenMarket/collectors/fundingBridge.js'
 import * as atsSources from '../src/services/hiddenMarket/collectors/atsSources.js'
 import { pruneOldSnapshots } from '../src/services/hiddenMarket/snapshotRetention.js'
+import { shouldRunSource, recordSourceRuns } from '../src/services/hiddenMarket/collectors/cadence.js'
 import { computeHiringScore } from '../src/services/hiddenMarket/scoring/hiringScore.js'
 import { evaluateAlert } from '../src/services/hiddenMarket/scoring/alertRules.js'
 import { MODEL_VERSION } from '../src/services/hiddenMarket/scoring/weights.js'
@@ -109,7 +110,7 @@ async function computeAndStoreScore(company) {
   // 2. All persisted signals for this company (user scoped) - decay needs history
   const { data: signals, error: sigErr } = await supabase
     .from('company_signals')
-    .select('type, strength, summary, detected_at')
+    .select('type, strength, summary, detected_at, evidence_url, source_type')
     .eq('company_id', company.id)
     .eq('user_id', company.user_id)
 
@@ -246,6 +247,8 @@ export async function runCollectors() {
     ai_calls_used: 0,
     skipped_ai: false,
     skip_ai_reason: null,
+    sources_skipped: 0,
+    source_last_run: {},
     errors: [],
   }
 
@@ -276,6 +279,40 @@ export async function runCollectors() {
 
     console.log(`[Signal Runner] Found ${targetCompanies.length} companies to scan (limit: ${MAX_COMPANIES_PER_RUN})`)
 
+    // 3b. Per-source cadence: read the previous run's source timestamps so slow
+    //     sources (GitHub, Hacker News) are polled weekly, not every run.
+    let previousSourceRuns = {}
+    try {
+      const { data: lastRuns } = await supabase
+        .from('job_runs')
+        .select('stats')
+        .eq('job_name', 'hidden_market_collectors')
+        .order('started_at', { ascending: false })
+        .limit(1)
+      if (lastRuns?.[0]?.stats?.source_last_run) {
+        previousSourceRuns = lastRuns[0].stats.source_last_run
+      }
+    } catch {
+      // No prior run / stats unavailable => treat every source as due.
+    }
+
+    const isDue = (source) => shouldRunSource(source, previousSourceRuns[source], startTime)
+    const executedSources = new Set()
+    const dueSources = {
+      careers: isDue('careers'),
+      ats: isDue('ats'),
+      github: isDue('github'),
+      hn: isDue('hn'),
+      news: isDue('news'),
+      funding: isDue('funding'),
+    }
+    const skippedSources = new Set(
+      Object.entries(dueSources).filter(([, due]) => !due).map(([source]) => source)
+    )
+    if (skippedSources.size > 0) {
+      console.log(`[Signal Runner] Cadence skip (not due this run): ${Array.from(skippedSources).join(', ')}`)
+    }
+
     // 4. Process each company with isolated error handling
     for (const company of targetCompanies) {
       stats.companies_scanned++
@@ -297,7 +334,8 @@ export async function runCollectors() {
         }
 
         // A. Careers Diff Collector
-        if (company.careers_url) {
+        if (company.careers_url && dueSources.careers) {
+          executedSources.add('careers')
           try {
             // Fetch latest snapshot for this company (explicitly user_id scoped)
             const { data: lastSnapshot } = await supabase
@@ -351,7 +389,8 @@ export async function runCollectors() {
         }
 
         // B. ATS Sources Collector (Greenhouse / Lever / Ashby public JSON boards)
-        if (company.careers_url) {
+        if (company.careers_url && dueSources.ats) {
+          executedSources.add('ats')
           try {
             const atsDetected = atsSources.detectAts(company.careers_url)
             if (atsDetected) {
@@ -411,8 +450,9 @@ export async function runCollectors() {
           }
         }
 
-        // C. GitHub Signals Collector
-        if (company.github_org) {
+        // C. GitHub Signals Collector (weekly cadence)
+        if (company.github_org && dueSources.github) {
+          executedSources.add('github')
           try {
             const ghSignals = await githubSignals.collect(company, {
               githubToken: GITHUB_TOKEN,
@@ -425,31 +465,40 @@ export async function runCollectors() {
           }
         }
 
-        // D. Hacker News Hiring Collector
-        try {
-          const hnSignals = await hnHiring.collect(company, { rateLimitMs: 1500 })
-          companySignals.push(...hnSignals)
-        } catch (err) {
-          console.error(`  - HnHiring failed for ${company.name}:`, err.message)
-          stats.errors.push({ company: company.name, collector: 'hnHiring', error: err.message })
+        // D. Hacker News Hiring Collector (weekly cadence)
+        if (dueSources.hn) {
+          executedSources.add('hn')
+          try {
+            const hnSignals = await hnHiring.collect(company, { rateLimitMs: 1500 })
+            companySignals.push(...hnSignals)
+          } catch (err) {
+            console.error(`  - HnHiring failed for ${company.name}:`, err.message)
+            stats.errors.push({ company: company.name, collector: 'hnHiring', error: err.message })
+          }
         }
 
-        // E. Google News RSS Collector
-        try {
-          const newsSignals = await newsRss.collect(company, { rateLimitMs: 2000 })
-          companySignals.push(...newsSignals)
-        } catch (err) {
-          console.error(`  - NewsRss failed for ${company.name}:`, err.message)
-          stats.errors.push({ company: company.name, collector: 'newsRss', error: err.message })
+        // E. Google News RSS Collector (daily cadence)
+        if (dueSources.news) {
+          executedSources.add('news')
+          try {
+            const newsSignals = await newsRss.collect(company, { rateLimitMs: 2000 })
+            companySignals.push(...newsSignals)
+          } catch (err) {
+            console.error(`  - NewsRss failed for ${company.name}:`, err.message)
+            stats.errors.push({ company: company.name, collector: 'newsRss', error: err.message })
+          }
         }
 
-        // F. Funding Bridge Collector (scoped to company)
-        try {
-          const fundSignals = await fundingBridge.collect(company, { supabase })
-          companySignals.push(...fundSignals)
-        } catch (err) {
-          console.error(`  - FundingBridge failed for ${company.name}:`, err.message)
-          stats.errors.push({ company: company.name, collector: 'fundingBridge', error: err.message })
+        // F. Funding Bridge Collector (scoped to company, daily cadence)
+        if (dueSources.funding) {
+          executedSources.add('funding')
+          try {
+            const fundSignals = await fundingBridge.collect(company, { supabase })
+            companySignals.push(...fundSignals)
+          } catch (err) {
+            console.error(`  - FundingBridge failed for ${company.name}:`, err.message)
+            stats.errors.push({ company: company.name, collector: 'fundingBridge', error: err.message })
+          }
         }
 
         // 5. Persist collected signals (user_id scoped, deduplication guaranteed)
@@ -517,6 +566,8 @@ export async function runCollectors() {
     // 6. Complete job run log
     const endTime = new Date()
     stats.duration_ms = endTime - startTime
+    stats.sources_skipped = skippedSources.size
+    stats.source_last_run = recordSourceRuns(previousSourceRuns, Array.from(executedSources), endTime)
     const finalStatus = stats.errors.length === 0 ? 'success' : (stats.signals_created > 0 ? 'partial_failure' : 'failed')
 
     console.log(`\n===============================================================`)
@@ -527,6 +578,7 @@ export async function runCollectors() {
     console.log(`  • ATS Boards Found:  ${stats.ats_boards_detected} (${stats.ats_roles_found} new roles, ${stats.ats_baselines_created} baselines)`)
     console.log(`  • Scores Computed:   ${stats.scores_computed}`)
     console.log(`  • History Snapshots: ${stats.history_rows}`)
+    console.log(`  • Sources Skipped:   ${stats.sources_skipped} (cadence)`)
     console.log(`  • Alerts Created:    ${stats.alerts_created}`)
     console.log(`  • AI Calls Used:     ${stats.ai_calls_used}`)
     console.log(`  • Errors:            ${stats.errors.length}`)

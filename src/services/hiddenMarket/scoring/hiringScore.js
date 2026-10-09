@@ -18,7 +18,11 @@ import {
   HALF_LIFE_DAYS,
   MAX_REASONS,
   SIGNAL_LABELS,
+  CONTRIBUTION_CAP,
+  MISSING_TIMESTAMP_DECAY,
 } from './weights.js'
+import { clusterSignals, applyPerTypeCap } from './eventClustering.js'
+import { deriveSourceType } from './runHelpers.js'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -61,21 +65,22 @@ export function getSignalWeight(signal) {
 function buildReasonNote(contribution) {
   const label = SIGNAL_LABELS[contribution.signal_type] || 'Hiring signal'
   const freshness =
-    contribution.decay >= 0.85 ? 'recent'
-      : contribution.decay >= 0.5 ? 'this month'
-        : 'older'
+    contribution.ageKnown === false ? 'date unknown'
+      : contribution.decay >= 0.85 ? 'recent'
+        : contribution.decay >= 0.5 ? 'this month'
+          : 'older'
   const summary = contribution.summary ? ` — ${truncate(contribution.summary)}` : ''
   return `${label} (${freshness})${summary}`
 }
 
 /**
  * Compute a 0..100 hiring-likelihood score with top reasons.
- * @param {Array<Object>} signals - [{ type, strength, detected_at, summary }]
+ * @param {Array<Object>} signals - [{ type, strength, detected_at, summary, evidence_url, source_type }]
  * @param {Object} [options]
  * @param {Date|string} [options.now] - Reference time (testing)
  * @param {number} [options.halfLifeDays]
  * @param {number} [options.maxReasons]
- * @returns {{ score: number, reasons: Array<{signal_type: string, weight: number, note: string}> }}
+ * @returns {{ score: number, reasons: Array<Object> }}
  */
 export function computeHiringScore(signals = [], options = {}) {
   const now = options.now ? new Date(options.now) : new Date()
@@ -86,18 +91,32 @@ export function computeHiringScore(signals = [], options = {}) {
     return { score: 0, reasons: [] }
   }
 
+  // Phase 3 hardening: collapse repeated coverage of one event into a single
+  // contribution, then cap the number of signals a single type can contribute.
+  const clustered = clusterSignals(signals, { windowDays: options.clusterWindowDays })
+  const deduped = applyPerTypeCap(clustered)
+
   let survival = 1 // runs as PRODUCT(1 - contribution)
   const contributions = []
 
-  for (const signal of signals) {
+  for (const signal of deduped) {
     if (!signal || !signal.type) continue
 
     const weight = getSignalWeight(signal)
     const strength = clamp01(signal.strength ?? 0.5)
-    const detectedAt = signal.detected_at ? new Date(signal.detected_at) : now
-    const ageDays = Math.max(0, (now.getTime() - detectedAt.getTime()) / MS_PER_DAY)
-    const decay = decayFactor(ageDays, halfLifeDays)
-    const contribution = clamp01(weight * strength * decay)
+
+    const parsed = signal.detected_at ? new Date(signal.detected_at) : null
+    const ageKnown = parsed !== null && !Number.isNaN(parsed.getTime())
+    let decay
+    if (ageKnown) {
+      const ageDays = Math.max(0, (now.getTime() - parsed.getTime()) / MS_PER_DAY)
+      decay = decayFactor(ageDays, halfLifeDays)
+    } else {
+      // Safe behaviour: a missing/invalid timestamp is never treated as fresh.
+      decay = MISSING_TIMESTAMP_DECAY
+    }
+
+    const contribution = Math.min(CONTRIBUTION_CAP, clamp01(weight * strength * decay))
 
     survival *= (1 - contribution)
     contributions.push({
@@ -105,8 +124,13 @@ export function computeHiringScore(signals = [], options = {}) {
       weight,
       strength,
       decay,
+      ageKnown,
       contribution,
       summary: signal.summary || '',
+      evidence_url: signal.evidence_url || null,
+      source_type: signal.source_type || deriveSourceType(signal),
+      inference: !signal.evidence_url,
+      clustered_count: signal.clustered_count || 1,
     })
   }
 
@@ -124,6 +148,10 @@ export function computeHiringScore(signals = [], options = {}) {
       signal_type: c.signal_type,
       weight: Math.round(c.weight * 100) / 100,
       note: buildReasonNote(c),
+      evidence_url: c.evidence_url,
+      source_type: c.source_type,
+      inference: c.inference,
+      clustered_count: c.clustered_count,
     }))
 
   return { score, reasons }
