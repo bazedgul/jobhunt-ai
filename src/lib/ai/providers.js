@@ -187,6 +187,8 @@ export const FEATURE_PROVIDERS = {
 }
 
 // Track which key was used last for rotation
+import { safeEnv, safeStorage } from './envHelper.js'
+
 const keyRotation = {}
 
 // Get provider by ID
@@ -199,12 +201,12 @@ export const getProviderApiKey = (providerId) => {
   const provider = AI_PROVIDERS[providerId]
   if (!provider) return null
 
-  // Get both keys
-  const key1 = import.meta.env[provider.keyEnv]
-  const key2 = provider.keyEnv2 ? import.meta.env[provider.keyEnv2] : null
+  // Get both keys safely
+  const key1 = safeEnv(provider.keyEnv)
+  const key2 = provider.keyEnv2 ? safeEnv(provider.keyEnv2) : null
 
-  // Check localStorage for user-provided keys
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+  // Check storage for user-provided keys
+  const storedKeys = JSON.parse(safeStorage.getItem('ai_api_keys') || '{}')
   const storedKey = storedKeys[providerId]
 
   // If stored key exists, use it
@@ -227,14 +229,14 @@ export const getAllProviderKeys = (providerId) => {
   if (!provider) return []
 
   const keys = []
-  const key1 = import.meta.env[provider.keyEnv]
-  const key2 = provider.keyEnv2 ? import.meta.env[provider.keyEnv2] : null
+  const key1 = safeEnv(provider.keyEnv)
+  const key2 = provider.keyEnv2 ? safeEnv(provider.keyEnv2) : null
 
   if (key1) keys.push(key1)
   if (key2) keys.push(key2)
 
-  // Check localStorage
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+  // Check storage
+  const storedKeys = JSON.parse(safeStorage.getItem('ai_api_keys') || '{}')
   if (storedKeys[providerId]) keys.push(storedKeys[providerId])
 
   return [...new Set(keys)] // Remove duplicates
@@ -263,18 +265,18 @@ export const isProviderAvailable = (providerId, tier) => {
   return providerLevel <= userLevel
 }
 
-// Save API key to localStorage
+// Save API key to storage
 export const saveProviderApiKey = (providerId, apiKey) => {
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+  const storedKeys = JSON.parse(safeStorage.getItem('ai_api_keys') || '{}')
   storedKeys[providerId] = apiKey
-  localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  safeStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
 }
 
-// Remove API key from localStorage
+// Remove API key from storage
 export const removeProviderApiKey = (providerId) => {
-  const storedKeys = JSON.parse(localStorage.getItem('ai_api_keys') || '{}')
+  const storedKeys = JSON.parse(safeStorage.getItem('ai_api_keys') || '{}')
   delete storedKeys[providerId]
-  localStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
+  safeStorage.setItem('ai_api_keys', JSON.stringify(storedKeys))
 }
 
 // Check if provider has valid API key

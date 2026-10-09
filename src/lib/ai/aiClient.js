@@ -12,10 +12,11 @@ import {
   getProviderApiKey,
   getAllProviderKeys,
   hasValidApiKey,
-} from './providers'
-import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+} from './providers.js'
+import { fetchWithTimeout } from '../utils/fetchWithTimeout.js'
 import { sanitizeMessages } from './piiStripper.js'
 import { isOverDailyBudget, recordProviderUsage } from './budgetGuard.js'
+import { safeStorage } from './envHelper.js'
 
 // Default timeout for AI calls
 const AI_TIMEOUT = 45000 // 45 seconds
@@ -32,7 +33,7 @@ export const getAISettings = () => {
   }
 
   try {
-    const stored = localStorage.getItem(AI_SETTINGS_KEY)
+    const stored = safeStorage.getItem(AI_SETTINGS_KEY)
     return stored ? { ...defaults, ...JSON.parse(stored) } : defaults
   } catch {
     return defaults
@@ -41,7 +42,7 @@ export const getAISettings = () => {
 
 // Save AI settings
 export const saveAISettings = (settings) => {
-  localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify(settings))
+  safeStorage.setItem(AI_SETTINGS_KEY, JSON.stringify(settings))
 }
 
 // Get provider for a specific feature
