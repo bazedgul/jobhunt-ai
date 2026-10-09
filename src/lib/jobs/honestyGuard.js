@@ -42,7 +42,8 @@ export function validateHonesty(tailored = {}, profile = {}) {
     const techLower = tech.toLowerCase()
     // If candidate does NOT have this skill, check if LLM claimed they have it
     if (!authorizedSkills.has(techLower)) {
-      const claimRegex = new RegExp(`\\b(?:expert in|proficient in|extensive experience with|years of experience with|specialized in)\\s+${tech}\\b`, 'gi')
+      const escapedTech = tech.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const claimRegex = new RegExp(`\\b(?:expert in|proficient in|extensive experience with|years of experience with|specialized in)\\s+${escapedTech}\\b`, 'gi')
       if (claimRegex.test(coverNote)) {
         warnings.push(`Honesty Guard Caught Unverified Claim: Candidate does not have "${tech}" in profile. Removed unverified assertion.`)
         coverNote = coverNote.replace(claimRegex, 'experience in modern web stacks')
