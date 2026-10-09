@@ -5,3 +5,6 @@
 
 export * from './watchlistService.js'
 export { default as watchlistService } from './watchlistService.js'
+export * from './hiringSignalsService.js'
+export { default as hiringSignalsService } from './hiringSignalsService.js'
+export * from './scoring/index.js'

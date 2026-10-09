@@ -23,6 +23,8 @@ import * as newsRss from '../src/services/hiddenMarket/collectors/newsRss.js'
 import * as fundingBridge from '../src/services/hiddenMarket/collectors/fundingBridge.js'
 import * as atsSources from '../src/services/hiddenMarket/collectors/atsSources.js'
 import { pruneOldSnapshots } from '../src/services/hiddenMarket/snapshotRetention.js'
+import { computeHiringScore } from '../src/services/hiddenMarket/scoring/hiringScore.js'
+import { evaluateAlert } from '../src/services/hiddenMarket/scoring/alertRules.js'
 
 // 1. Environment & Secrets Check
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -63,6 +65,116 @@ async function getTodayAiUsage() {
   }
 }
 
+/**
+ * Compute and persist a company's hiring-likelihood score and dispatch alerts.
+ * Every read/write is explicitly user_id scoped. Never throws for a missing
+ * optional table (alerts/settings) so scoring is never blocked.
+ * @param {Object} company
+ * @returns {Promise<{ score: number, reasons: Array, alertCreated: boolean }|null>}
+ */
+async function computeAndStoreScore(company) {
+  // 1. Previous score for this company (user scoped)
+  const { data: prevRow } = await supabase
+    .from('hiring_scores')
+    .select('score')
+    .eq('company_id', company.id)
+    .eq('user_id', company.user_id)
+    .maybeSingle()
+  const previousScore = prevRow?.score ?? null
+
+  // 2. All persisted signals for this company (user scoped) - decay needs history
+  const { data: signals, error: sigErr } = await supabase
+    .from('company_signals')
+    .select('type, strength, summary, detected_at')
+    .eq('company_id', company.id)
+    .eq('user_id', company.user_id)
+
+  if (sigErr) throw new Error(sigErr.message)
+
+  const { score, reasons } = computeHiringScore(signals || [])
+
+  // 3. Upsert the score (company_id is the primary key)
+  const { error: upsertErr } = await supabase
+    .from('hiring_scores')
+    .upsert(
+      {
+        company_id: company.id,
+        user_id: company.user_id,
+        score,
+        reasons,
+        computed_at: new Date().toISOString(),
+      },
+      { onConflict: 'company_id' }
+    )
+
+  if (upsertErr) throw new Error(upsertErr.message)
+
+  // 4. Alert decision, honoring the user's opt-out setting
+  let alertsEnabled = true
+  try {
+    const { data: settings } = await supabase
+      .from('hidden_market_settings')
+      .select('alerts_enabled')
+      .eq('user_id', company.user_id)
+      .maybeSingle()
+    if (settings && settings.alerts_enabled === false) alertsEnabled = false
+  } catch {
+    // Settings table may not exist yet; default to enabled
+  }
+
+  let alertCreated = false
+  if (alertsEnabled) {
+    let lastAlert = null
+    try {
+      const { data } = await supabase
+        .from('hiring_alerts')
+        .select('score, created_at')
+        .eq('company_id', company.id)
+        .eq('user_id', company.user_id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      lastAlert = data
+    } catch {
+      // Alerts table may not exist yet
+    }
+
+    const decision = evaluateAlert({
+      companyId: company.id,
+      previousScore,
+      newScore: score,
+      lastAlertScore: lastAlert?.score ?? null,
+      lastAlertAt: lastAlert?.created_at ?? null,
+    })
+
+    if (decision.alert) {
+      const { data: alertRows, error: alertErr } = await supabase
+        .from('hiring_alerts')
+        .upsert(
+          {
+            user_id: company.user_id,
+            company_id: company.id,
+            alert_type: decision.reason,
+            score,
+            previous_score: previousScore,
+            reasons,
+            dedupe_key: decision.dedupeKey,
+          },
+          { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true }
+        )
+        .select('id')
+
+      if (alertErr) {
+        console.error(`  - Alert insert failed for ${company.name}:`, alertErr.message)
+      } else if (alertRows && alertRows.length > 0) {
+        alertCreated = true
+      }
+    }
+  }
+
+  return { score, reasons, alertCreated }
+}
+
 export async function runCollectors() {
   const startTime = new Date()
   console.log(`[Signal Runner] Starting collection run at ${startTime.toISOString()}...`)
@@ -87,6 +199,8 @@ export async function runCollectors() {
     snapshots_updated: 0,
     ats_boards_detected: 0,
     ats_roles_found: 0,
+    scores_computed: 0,
+    alerts_created: 0,
     ai_calls_used: 0,
     skipped_ai: false,
     skip_ai_reason: null,
@@ -279,6 +393,19 @@ export async function runCollectors() {
         } else {
           console.log(`  - 0 new signals for ${company.name}`)
         }
+
+        // 6. Score the company (user_id scoped) and dispatch alerts.
+        try {
+          const scoreResult = await computeAndStoreScore(company)
+          if (scoreResult) {
+            stats.scores_computed++
+            if (scoreResult.alertCreated) stats.alerts_created++
+            console.log(`  ★ Hiring score for ${company.name}: ${scoreResult.score}/100${scoreResult.alertCreated ? ' (alert sent)' : ''}`)
+          }
+        } catch (scoreErr) {
+          console.error(`  - Scoring failed for ${company.name}:`, scoreErr.message)
+          stats.errors.push({ company: company.name, collector: 'scoring', error: scoreErr.message })
+        }
       } catch (compErr) {
         // Isolated company failure
         console.error(`[Company Error] Unexpected failure on company "${company.name}":`, compErr.message)
@@ -297,6 +424,8 @@ export async function runCollectors() {
     console.log(`  • Signals Created:   ${stats.signals_created}`)
     console.log(`  • Snapshots Updated: ${stats.snapshots_updated}`)
     console.log(`  • ATS Boards Found:  ${stats.ats_boards_detected} (${stats.ats_roles_found} roles)`)
+    console.log(`  • Scores Computed:   ${stats.scores_computed}`)
+    console.log(`  • Alerts Created:    ${stats.alerts_created}`)
     console.log(`  • AI Calls Used:     ${stats.ai_calls_used}`)
     console.log(`  • Errors:            ${stats.errors.length}`)
     console.log(`  • Duration:          ${(stats.duration_ms / 1000).toFixed(2)}s`)

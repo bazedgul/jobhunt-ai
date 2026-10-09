@@ -19,6 +19,24 @@ import {
   normalizeDomain,
   TIER_LIMITS,
 } from '../services/hiddenMarket/watchlistService'
+import {
+  getSignalsFeed,
+  getHiringAlerts,
+  getHiddenMarketSettings,
+  markAlertRead,
+  updateHiddenMarketSettings,
+} from '../services/hiddenMarket/hiringSignalsService'
+
+const SIGNAL_TYPE_META = {
+  new_role_page: { label: 'New Role', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
+  careers_change: { label: 'Careers Change', cls: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
+  funding: { label: 'Funding', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  gh_new_repo: { label: 'New Repo', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+  gh_contrib_growth: { label: 'GitHub Activity', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+  hn_mention: { label: 'HN Mention', cls: 'bg-orange-500/15 text-orange-300 border-orange-500/30' },
+  news_expansion: { label: 'News', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  exec_hire: { label: 'Exec Hire', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+}
 
 const Icons = {
   radar: (
@@ -99,6 +117,13 @@ export default function HiddenMarketPage({ setActiveTab }) {
   const [priorityFilter, setPriorityFilter] = useState('all')
   const [sourceFilter, setSourceFilter] = useState('all')
 
+  // Phase 3: ranked view, signals feed & alerts
+  const [activeView, setActiveView] = useState('companies')
+  const [signals, setSignals] = useState([])
+  const [alerts, setAlerts] = useState([])
+  const [alertsEnabled, setAlertsEnabled] = useState(true)
+  const [signalsLoading, setSignalsLoading] = useState(false)
+
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
@@ -136,6 +161,55 @@ export default function HiddenMarketPage({ setActiveTab }) {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  // Phase 3: signals feed + in-app alerts
+  const loadSignalsAndAlerts = useCallback(async () => {
+    if (!user?.id) return
+    setSignalsLoading(true)
+    const [{ data: feed }, { data: alertData }] = await Promise.all([
+      getSignalsFeed(user.id, { limit: 50 }),
+      getHiringAlerts(user.id, { limit: 20 }),
+    ])
+    setSignals(feed || [])
+    setAlerts(alertData || [])
+    setSignalsLoading(false)
+  }, [user?.id])
+
+  useEffect(() => {
+    loadSignalsAndAlerts()
+  }, [loadSignalsAndAlerts])
+
+  useEffect(() => {
+    if (!user?.id) return
+    getHiddenMarketSettings(user.id).then(s => setAlertsEnabled(s.alerts_enabled !== false))
+  }, [user?.id])
+
+  const toggleAlerts = async () => {
+    if (!user?.id) return
+    const next = !alertsEnabled
+    setAlertsEnabled(next)
+    const { error } = await updateHiddenMarketSettings(user.id, { alerts_enabled: next })
+    if (error) {
+      setAlertsEnabled(!next)
+      toast.error('Failed to update alert preference')
+    } else {
+      toast.success(next ? 'Hiring alerts enabled' : 'Hiring alerts muted')
+    }
+  }
+
+  // Companies ranked by latest hiring score (descending)
+  const rankedCompanies = useMemo(
+    () => [...companies].sort((a, b) => (b.hiring_score || 0) - (a.hiring_score || 0)),
+    [companies]
+  )
+
+  const unreadAlerts = useMemo(() => alerts.filter(a => !a.is_read), [alerts])
+
+  const handleDismissAlert = async (alertId) => {
+    if (!user?.id) return
+    setAlerts(prev => prev.map(a => (a.id === alertId ? { ...a, is_read: true } : a)))
+    await markAlertRead(user.id, alertId)
+  }
 
   // Count & quota checks
   const totalCount = companies.length
@@ -331,6 +405,69 @@ export default function HiddenMarketPage({ setActiveTab }) {
           </div>
         </div>
 
+        {/* View Tabs + Alert Preference */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="inline-flex rounded-lg border border-slate-700 bg-slate-900/60 p-1">
+            <button
+              onClick={() => setActiveView('companies')}
+              className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                activeView === 'companies' ? 'bg-cyan-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Ranked Companies
+            </button>
+            <button
+              onClick={() => setActiveView('signals')}
+              className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 ${
+                activeView === 'signals' ? 'bg-cyan-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Signals Feed
+              {signals.length > 0 && (
+                <span className="px-1.5 rounded-full text-[10px] bg-slate-800/80 text-cyan-300">{signals.length}</span>
+              )}
+            </button>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" checked={alertsEnabled} onChange={toggleAlerts} className="accent-cyan-500" />
+            In-app hiring alerts
+          </label>
+        </div>
+
+        {/* Unread Alerts Banner */}
+        {unreadAlerts.length > 0 && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-amber-300">
+                {unreadAlerts.length} new hiring alert{unreadAlerts.length > 1 ? 's' : ''}
+              </h3>
+            </div>
+            <ul className="space-y-1.5">
+              {unreadAlerts.slice(0, 5).map(alert => (
+                <li key={alert.id} className="flex items-center justify-between gap-3 text-xs text-slate-200">
+                  <span>
+                    <span className="font-semibold">{alert.company_name}</span> · score{' '}
+                    <span className="font-mono text-amber-300">{Math.round(alert.score)}</span>{' '}
+                    <span className="text-slate-400">
+                      ({alert.alert_type === 'score_jump' ? 'sharp rise' : 'crossed threshold'})
+                    </span>
+                  </span>
+                  <button
+                    onClick={() => handleDismissAlert(alert.id)}
+                    className="px-2 py-0.5 rounded text-[10px] border border-amber-500/30 text-amber-300 hover:bg-amber-500/20"
+                  >
+                    Dismiss
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {activeView === 'companies' && (
+        <>
+
         {/* Search & Filters */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="relative">
@@ -408,7 +545,7 @@ export default function HiddenMarketPage({ setActiveTab }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {companies.map((company) => (
+                  {rankedCompanies.map((company) => (
                     <tr key={company.id} className="hover:bg-slate-800/30 transition-colors">
                       <td className="py-3.5 px-4 font-semibold text-slate-100 flex items-center gap-2">
                         <span>{company.name}</span>
@@ -465,9 +602,28 @@ export default function HiddenMarketPage({ setActiveTab }) {
                         {company.source.replace('_', ' ')}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span className="px-2 py-0.5 rounded text-xs font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                          {company.hiring_score > 0 ? `${company.hiring_score}/100` : 'Awaiting Signals'}
-                        </span>
+                        <div className="space-y-1.5 min-w-[180px]">
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 h-1.5 rounded-full bg-slate-700/60 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-blue-500"
+                                style={{ width: `${Math.min(100, company.hiring_score || 0)}%` }}
+                              />
+                            </div>
+                            <span className="px-2 py-0.5 rounded text-xs font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 whitespace-nowrap">
+                              {company.hiring_score > 0 ? `${Math.round(company.hiring_score)}/100` : 'Awaiting'}
+                            </span>
+                          </div>
+                          {company.hiring_reasons?.length > 0 && (
+                            <ul className="text-[11px] text-slate-400 space-y-0.5">
+                              {company.hiring_reasons.slice(0, 3).map((reason, idx) => (
+                                <li key={idx} className="truncate max-w-[220px]" title={reason.note}>
+                                  • {reason.note}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -507,6 +663,70 @@ export default function HiddenMarketPage({ setActiveTab }) {
             </div>
           )}
         </div>
+
+        </>
+        )}
+
+        {/* Signals Feed */}
+        {activeView === 'signals' && (
+          <div className="rounded-xl border border-slate-800 bg-slate-900/40 overflow-hidden shadow-sm">
+            {signalsLoading ? (
+              <div className="p-12 text-center text-slate-400">
+                <div className="w-8 h-8 mx-auto border-3 border-cyan-500 border-t-transparent rounded-full animate-spin mb-3" />
+                <span>Loading signals...</span>
+              </div>
+            ) : signals.length === 0 ? (
+              <div className="p-12 text-center space-y-3">
+                <div className="w-12 h-12 mx-auto rounded-full bg-slate-800/80 flex items-center justify-center text-cyan-400">
+                  {Icons.radar}
+                </div>
+                <h3 className="text-lg font-medium">No signals detected yet</h3>
+                <p className="text-sm text-slate-400 max-w-md mx-auto">
+                  Signals appear here after the daily collector run detects new roles, funding, GitHub activity, or news.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-slate-800/60">
+                {signals.map(sig => {
+                  const meta = SIGNAL_TYPE_META[sig.type] || { label: sig.type, cls: 'bg-slate-500/15 text-slate-300 border-slate-500/30' }
+                  return (
+                    <li key={sig.id} className="p-4 hover:bg-slate-800/30 transition-colors">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border ${meta.cls}`}>
+                              {meta.label}
+                            </span>
+                            <span className="text-sm font-semibold text-slate-100">{sig.company_name}</span>
+                            <span className="text-xs text-slate-500">
+                              {sig.detected_at ? new Date(sig.detected_at).toLocaleDateString() : ''}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-300">{sig.summary}</p>
+                        </div>
+                        <div className="flex flex-col items-end gap-2 shrink-0">
+                          <span className="text-[11px] text-slate-500 font-mono">
+                            strength {Number(sig.strength || 0).toFixed(2)}
+                          </span>
+                          {sig.evidence_url && (
+                            <a
+                              href={sig.evidence_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-cyan-400 hover:underline flex items-center gap-1"
+                            >
+                              Evidence {Icons.externalLink}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
 
       </div>
 
