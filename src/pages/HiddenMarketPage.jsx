@@ -26,6 +26,7 @@ import {
   markAlertRead,
   updateHiddenMarketSettings,
 } from '../services/hiddenMarket/hiringSignalsService'
+import NetworkTab from '../components/hiddenMarket/NetworkTab'
 
 const SIGNAL_TYPE_META = {
   new_role_page: { label: 'New Role', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
@@ -427,6 +428,14 @@ export default function HiddenMarketPage({ setActiveTab }) {
                 <span className="px-1.5 rounded-full text-[10px] bg-slate-800/80 text-cyan-300">{signals.length}</span>
               )}
             </button>
+            <button
+              onClick={() => setActiveView('network')}
+              className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                activeView === 'network' ? 'bg-cyan-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Network
+            </button>
           </div>
 
           <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
@@ -726,6 +735,11 @@ export default function HiddenMarketPage({ setActiveTab }) {
               </ul>
             )}
           </div>
+        )}
+
+        {/* Network (Phase 4): Connections.csv import + warm-intro finder */}
+        {activeView === 'network' && (
+          <NetworkTab user={user} companies={companies} currentPlan={currentPlan} />
         )}
 
       </div>
