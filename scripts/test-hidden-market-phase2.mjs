@@ -299,8 +299,92 @@ async function runPhase2Tests() {
   console.assert(elapsed >= minDelay - 30, `Elapsed time (${elapsed}ms) must respect rate limit delay (${minDelay}ms)`)
   console.log(`✓ Timing assertion passed: 2 consecutive calls to "${testDomain}" took ${elapsed}ms (>= ${minDelay}ms)`)
 
+  // --------------------------------------------------------------------------
+  // TEST 9: robots.txt Respect (Disallowed Path Produces 0 Crawl & 0 Signals)
+  // --------------------------------------------------------------------------
+  console.log('\n--- TEST 9: robots.txt Compliance ---')
+
+  const mockDisallowedRobots = `
+    User-agent: *
+    Disallow: /careers
+    Disallow: /private/
+  `
+
+  const disallowedResult = await careersDiff.collect(TEST_COMPANY, {
+    robotsTxt: mockDisallowedRobots,
+    fetchHtml: async () => { throw new Error('Fetch should NOT be called when disallowed') },
+    rateLimitMs: 0,
+  })
+
+  console.assert(disallowedResult.blockedByRobots === true, 'Must report blockedByRobots: true')
+  console.assert(disallowedResult.signals.length === 0, 'No signals should be created for disallowed path')
+  console.assert(disallowedResult.newSnapshot === null, 'No snapshot should be created for disallowed path')
+  console.log('✓ robots.txt respect verified: Disallowed path blocked from fetching and signal generation')
+
+  // --------------------------------------------------------------------------
+  // TEST 10: Baseline Rule (First Snapshot Produces 0 Signals)
+  // --------------------------------------------------------------------------
+  console.log('\n--- TEST 10: Baseline Snapshot Rule ---')
+
+  const baselineRun = await careersDiff.collect(TEST_COMPANY, {
+    fetchHtml: async () => htmlSnapshotV2,
+    lastSnapshot: null, // First run!
+    rateLimitMs: 0,
+  })
+
+  console.assert(baselineRun.isBaseline === true, 'First run must be marked as baseline')
+  console.assert(baselineRun.signals.length === 0, `First baseline run must produce 0 signals, found ${baselineRun.signals.length}`)
+  console.assert(baselineRun.newSnapshot !== null, 'Baseline snapshot must be captured')
+  console.log('✓ Baseline rule verified: Initial capture creates baseline with 0 emitted signals')
+
+  // --------------------------------------------------------------------------
+  // TEST 11: Snapshot Retention Pruning (Keeps Latest 5 Snapshots)
+  // --------------------------------------------------------------------------
+  console.log('\n--- TEST 11: Snapshot Retention Pruning (Max 5 per Company) ---')
+
+  const mockDbSnapshots = [
+    { id: 'snap-1', captured_at: '2026-10-01T00:00:00Z' },
+    { id: 'snap-2', captured_at: '2026-10-02T00:00:00Z' },
+    { id: 'snap-3', captured_at: '2026-10-03T00:00:00Z' },
+    { id: 'snap-4', captured_at: '2026-10-04T00:00:00Z' },
+    { id: 'snap-5', captured_at: '2026-10-05T00:00:00Z' },
+    { id: 'snap-6', captured_at: '2026-10-06T00:00:00Z' }, // 6th oldest
+    { id: 'snap-7', captured_at: '2026-10-07T00:00:00Z' }, // 7th oldest
+  ]
+
+  // Mock Supabase client for testing prune logic
+  const deletedIds = []
+  const mockSupabase = {
+    from: (table) => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            order: () => Promise.resolve({
+              data: [...mockDbSnapshots].sort((a, b) => b.captured_at.localeCompare(a.captured_at)),
+            }),
+          }),
+        }),
+      }),
+      delete: () => ({
+        in: (col, ids) => ({
+          eq: () => {
+            deletedIds.push(...ids)
+            return Promise.resolve({ error: null })
+          },
+        }),
+      }),
+    }),
+  }
+
+  const { pruneOldSnapshots } = await import('../src/services/hiddenMarket/snapshotRetention.js')
+  const prunedCount = await pruneOldSnapshots(mockSupabase, TEST_COMPANY.id, 'user-123', 5)
+
+  console.assert(prunedCount === 2, `Should prune 2 oldest snapshots, pruned ${prunedCount}`)
+  console.assert(deletedIds.includes('snap-1') && deletedIds.includes('snap-2'), 'Should delete oldest snapshots (snap-1, snap-2)')
+  console.log(`✓ Retention pruning verified: Kept 5 latest snapshots and pruned ${prunedCount} oldest snapshots`)
+
   console.log('\n===============================================================')
-  console.log('   ALL PHASE 2 COLLECTOR TESTS PASSED SUCCESSFULLY! (8/8)      ')
+  console.log('   ALL PHASE 2 VERIFICATION TESTS PASSED! (11/11 TESTS)        ')
   console.log('===============================================================')
 }
 

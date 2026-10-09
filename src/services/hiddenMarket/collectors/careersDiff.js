@@ -2,10 +2,23 @@
  * Collector 1: Careers Diff Collector
  * Fetches company careers page, computes textual snapshot diff,
  * and extracts new open roles or expanding hiring copy.
+ *
+ * Rules:
+ *  1. Respects robots.txt: never crawls paths disallowed for our bot / wildcard.
+ *  2. Clear User-Agent: uses SIGNAL_BOT_USER_AGENT.
+ *  3. Baseline Rule: Initial capture (no previous snapshot) captures the baseline with 0 signals emitted.
+ *
  * Spec Reference: docs/01-hidden-job-market-engine.md (Phase 2)
  */
 
-import { cleanHtmlText, sha256, generateDedupeKey, enforceDomainRateLimit } from './collectorUtils.js'
+import {
+  cleanHtmlText,
+  sha256,
+  generateDedupeKey,
+  enforceDomainRateLimit,
+  isUrlAllowedByRobots,
+  SIGNAL_BOT_USER_AGENT,
+} from './collectorUtils.js'
 import { aiChat } from '../../../lib/ai/aiClient.js'
 
 /**
@@ -17,10 +30,12 @@ import { aiChat } from '../../../lib/ai/aiClient.js'
  * @param {string} [company.careers_url]
  * @param {Object} [config={}]
  * @param {Function} [config.fetchHtml] - Custom HTML fetcher for testing fixtures
+ * @param {string} [config.robotsTxt] - Direct robots.txt content for testing
+ * @param {Function} [config.fetchRobots] - Custom robots fetcher for testing
  * @param {Object} [config.lastSnapshot] - Previous snapshot { content_hash, cleaned_text }
  * @param {boolean} [config.skipAi=false] - Whether AI call is skipped (e.g. cron budget cap hit)
  * @param {number} [config.rateLimitMs=2000]
- * @returns {Promise<{ signals: Array, newSnapshot: Object | null }>}
+ * @returns {Promise<{ signals: Array, newSnapshot: Object | null, blockedByRobots?: boolean, isBaseline?: boolean }>}
  */
 export async function collect(company, config = {}) {
   const careersUrl = company?.careers_url
@@ -28,10 +43,21 @@ export async function collect(company, config = {}) {
     return { signals: [], newSnapshot: null }
   }
 
-  // 1. Enforce per-domain rate limiting
+  // 1. Robots.txt check: verify path is permitted
+  const isAllowed = await isUrlAllowedByRobots(careersUrl, {
+    robotsTxt: config.robotsTxt,
+    fetchRobots: config.fetchRobots,
+  })
+
+  if (!isAllowed) {
+    console.warn(`[CareersDiff] URL "${careersUrl}" is disallowed by robots.txt. Crawling skipped.`)
+    return { signals: [], newSnapshot: null, blockedByRobots: true }
+  }
+
+  // 2. Enforce per-domain rate limiting
   await enforceDomainRateLimit(company.domain || new URL(careersUrl).hostname, config.rateLimitMs ?? 2000)
 
-  // 2. Fetch careers page HTML
+  // 3. Fetch careers page HTML
   let rawHtml = ''
   if (typeof config.fetchHtml === 'function') {
     rawHtml = await config.fetchHtml(careersUrl)
@@ -42,7 +68,7 @@ export async function collect(company, config = {}) {
       const response = await fetch(careersUrl, {
         signal: controller.signal,
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          'User-Agent': SIGNAL_BOT_USER_AGENT,
           'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         },
       })
@@ -56,7 +82,7 @@ export async function collect(company, config = {}) {
     return { signals: [], newSnapshot: null }
   }
 
-  // 3. Clean HTML and compute content hash
+  // 4. Clean HTML and compute content hash
   const cleanedText = cleanHtmlText(rawHtml)
   const currentHash = sha256(cleanedText)
   const todayBucket = new Date().toISOString().split('T')[0]
@@ -71,17 +97,21 @@ export async function collect(company, config = {}) {
 
   const lastSnapshot = config.lastSnapshot || null
 
-  // 4. If previous snapshot exists and hash is identical -> 0 new signals
-  if (lastSnapshot && lastSnapshot.content_hash === currentHash) {
+  // 5. BASELINE RULE: First snapshot capture produces ZERO signals (captures baseline only)
+  if (!lastSnapshot) {
+    return { signals: [], newSnapshot, isBaseline: true }
+  }
+
+  // 6. If previous snapshot exists and hash is identical -> ZERO signals
+  if (lastSnapshot.content_hash === currentHash) {
     return { signals: [], newSnapshot }
   }
 
   const signals = []
 
-  // 5. Detect diff content
+  // 7. Detect diff content between previous and current
   let addedText = cleanedText
-  if (lastSnapshot && lastSnapshot.cleaned_text) {
-    // Basic text diff heuristic: lines in current that were not in previous
+  if (lastSnapshot.cleaned_text) {
     const prevLines = new Set(lastSnapshot.cleaned_text.split('\n').map(l => l.trim()).filter(Boolean))
     const currLines = cleanedText.split('\n').map(l => l.trim()).filter(Boolean)
     const diffLines = currLines.filter(l => !prevLines.has(l))
@@ -92,7 +122,7 @@ export async function collect(company, config = {}) {
   const hiringCopyRegex = /(we['’]re hiring|join (our|the) team|now hiring|open positions|career opportunities|view open roles|we are growing)/i
   const hasHiringCopy = hiringCopyRegex.test(addedText)
 
-  // 6. Extract new roles (AI or heuristic regex fallback)
+  // 8. Extract new roles (AI or heuristic regex fallback)
   let extractedRoles = []
 
   if (!config.skipAi && addedText.length > 30) {
@@ -118,7 +148,7 @@ ${addedText.substring(0, 3000)}
       if (Array.isArray(parsed.roles)) {
         extractedRoles = parsed.roles.filter(r => typeof r === 'string' && r.length > 3 && r.length < 80)
       }
-    } catch (aiErr) {
+    } catch {
       // Graceful fallback to regex heuristics on AI failure/cap
       extractedRoles = extractRolesWithRegex(addedText)
     }
@@ -126,7 +156,7 @@ ${addedText.substring(0, 3000)}
     extractedRoles = extractRolesWithRegex(addedText)
   }
 
-  // 7. Construct signals
+  // 9. Construct signals
   if (extractedRoles.length > 0) {
     for (const role of extractedRoles) {
       signals.push({

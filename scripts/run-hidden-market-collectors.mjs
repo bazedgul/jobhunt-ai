@@ -16,11 +16,12 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { checkCronAiBudget } from '../src/lib/ai/budgetGuard.js'
-import { careersDiff } from '../src/services/hiddenMarket/collectors/careersDiff.js'
-import { githubSignals } from '../src/services/hiddenMarket/collectors/githubSignals.js'
-import { hnHiring } from '../src/services/hiddenMarket/collectors/hnHiring.js'
-import { newsRss } from '../src/services/hiddenMarket/collectors/newsRss.js'
-import { fundingBridge } from '../src/services/hiddenMarket/collectors/fundingBridge.js'
+import * as careersDiff from '../src/services/hiddenMarket/collectors/careersDiff.js'
+import * as githubSignals from '../src/services/hiddenMarket/collectors/githubSignals.js'
+import * as hnHiring from '../src/services/hiddenMarket/collectors/hnHiring.js'
+import * as newsRss from '../src/services/hiddenMarket/collectors/newsRss.js'
+import * as fundingBridge from '../src/services/hiddenMarket/collectors/fundingBridge.js'
+import { pruneOldSnapshots } from '../src/services/hiddenMarket/snapshotRetention.js'
 
 // 1. Environment & Secrets Check
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -168,6 +169,15 @@ export async function runCollectors() {
                   byte_size: diffResult.newSnapshot.byte_size,
                 })
               stats.snapshots_updated++
+
+              // Enforce retention: keep only the latest 5 snapshots per company
+              try {
+                await pruneOldSnapshots(supabase, company.id, company.user_id, 5)
+              } catch (err) {
+                // Retention should never prevent other collectors from running.
+                console.error(`  - Snapshot retention failed for ${company.name}:`, err.message)
+                stats.errors.push({ company: company.name, collector: 'snapshotRetention', error: err.message })
+              }
             }
 
             if (!shouldSkipAi && diffResult.signals?.length > 0) {

@@ -88,3 +88,14 @@ VITE_GROQ_API_KEY=your_groq_key
 ---
 
 **Last Updated:** March 2026
+# Hidden Job Market cron secrets
+
+The daily Hidden Job Market workflow needs these GitHub Actions secrets:
+
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY` (server-side only; never expose it to Vite/browser code)
+- `GH_PAT` (optional GitHub personal access token; use this name because GitHub does not permit user-created secrets beginning with `GITHUB_`)
+- `NEWS_API_KEY` (only if a configured news provider needs it)
+- `GROQ_API_KEY` (only if AI role extraction is enabled)
+
+The workflow also accepts repository variables or workflow inputs for `MAX_COMPANIES_PER_RUN`, `CRON_AI_RUN_CAP`, and `CRON_AI_DAY_CAP`; these are quotas, not secrets.
