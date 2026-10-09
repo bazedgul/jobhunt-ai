@@ -1,0 +1,49 @@
+name: Hidden Job Market Signal Collectors
+
+on:
+  schedule:
+    # Runs daily at 03:00 UTC (1-3 weeks early signal detection)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    # Allows manual triggering from GitHub Actions console
+    inputs:
+      max_companies:
+        description: 'Maximum companies to scan in this run'
+        required: false
+        default: '50'
+
+# Concurrency group ensures only 1 collection job runs at a time
+concurrency:
+  group: hidden-market-cron
+  cancel-in-progress: false
+
+jobs:
+  collect-signals:
+    name: Run Signal Collectors
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Execute Signal Collectors
+        run: node scripts/run-hidden-market-collectors.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_TOKEN: ${{ secrets.PAT_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          NEWS_API_KEY: ${{ secrets.NEWS_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MAX_COMPANIES_PER_RUN: ${{ github.event.inputs.max_companies || '50' }}
+          CRON_AI_RUN_CAP: 100
+          CRON_AI_DAY_CAP: 300
