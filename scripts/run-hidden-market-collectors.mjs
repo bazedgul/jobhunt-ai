@@ -21,6 +21,7 @@ import * as githubSignals from '../src/services/hiddenMarket/collectors/githubSi
 import * as hnHiring from '../src/services/hiddenMarket/collectors/hnHiring.js'
 import * as newsRss from '../src/services/hiddenMarket/collectors/newsRss.js'
 import * as fundingBridge from '../src/services/hiddenMarket/collectors/fundingBridge.js'
+import * as atsSources from '../src/services/hiddenMarket/collectors/atsSources.js'
 import { pruneOldSnapshots } from '../src/services/hiddenMarket/snapshotRetention.js'
 
 // 1. Environment & Secrets Check
@@ -84,6 +85,8 @@ export async function runCollectors() {
     companies_scanned: 0,
     signals_created: 0,
     snapshots_updated: 0,
+    ats_boards_detected: 0,
+    ats_roles_found: 0,
     ai_calls_used: 0,
     skipped_ai: false,
     skip_ai_reason: null,
@@ -191,7 +194,23 @@ export async function runCollectors() {
           }
         }
 
-        // B. GitHub Signals Collector
+        // B. ATS Sources Collector (Greenhouse / Lever / Ashby public JSON boards)
+        if (company.careers_url) {
+          try {
+            const atsDetected = atsSources.detectAts(company.careers_url)
+            if (atsDetected) {
+              stats.ats_boards_detected++
+              const atsSignals = await atsSources.collect(company, { rateLimitMs: 2000 })
+              stats.ats_roles_found += atsSignals.length
+              companySignals.push(...atsSignals)
+            }
+          } catch (err) {
+            console.error(`  - AtsSources failed for ${company.name}:`, err.message)
+            stats.errors.push({ company: company.name, collector: 'atsSources', error: err.message })
+          }
+        }
+
+        // C. GitHub Signals Collector
         if (company.github_org) {
           try {
             const ghSignals = await githubSignals.collect(company, {
@@ -205,7 +224,7 @@ export async function runCollectors() {
           }
         }
 
-        // C. Hacker News Hiring Collector
+        // D. Hacker News Hiring Collector
         try {
           const hnSignals = await hnHiring.collect(company, { rateLimitMs: 1500 })
           companySignals.push(...hnSignals)
@@ -214,7 +233,7 @@ export async function runCollectors() {
           stats.errors.push({ company: company.name, collector: 'hnHiring', error: err.message })
         }
 
-        // D. Google News RSS Collector
+        // E. Google News RSS Collector
         try {
           const newsSignals = await newsRss.collect(company, { rateLimitMs: 2000 })
           companySignals.push(...newsSignals)
@@ -223,7 +242,7 @@ export async function runCollectors() {
           stats.errors.push({ company: company.name, collector: 'newsRss', error: err.message })
         }
 
-        // E. Funding Bridge Collector (scoped to company)
+        // F. Funding Bridge Collector (scoped to company)
         try {
           const fundSignals = await fundingBridge.collect(company, { supabase })
           companySignals.push(...fundSignals)
@@ -277,6 +296,7 @@ export async function runCollectors() {
     console.log(`  • Companies Scanned: ${stats.companies_scanned}`)
     console.log(`  • Signals Created:   ${stats.signals_created}`)
     console.log(`  • Snapshots Updated: ${stats.snapshots_updated}`)
+    console.log(`  • ATS Boards Found:  ${stats.ats_boards_detected} (${stats.ats_roles_found} roles)`)
     console.log(`  • AI Calls Used:     ${stats.ai_calls_used}`)
     console.log(`  • Errors:            ${stats.errors.length}`)
     console.log(`  • Duration:          ${(stats.duration_ms / 1000).toFixed(2)}s`)

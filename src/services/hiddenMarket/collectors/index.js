@@ -8,6 +8,7 @@ import * as githubSignals from './githubSignals.js'
 import * as hnHiring from './hnHiring.js'
 import * as newsRss from './newsRss.js'
 import * as fundingBridge from './fundingBridge.js'
+import * as atsSources from './atsSources.js'
 import * as collectorUtils from './collectorUtils.js'
 
 export {
@@ -16,6 +17,7 @@ export {
   hnHiring,
   newsRss,
   fundingBridge,
+  atsSources,
   collectorUtils,
 }
 
@@ -25,5 +27,6 @@ export default {
   hnHiring,
   newsRss,
   fundingBridge,
+  atsSources,
   collectorUtils,
 }
