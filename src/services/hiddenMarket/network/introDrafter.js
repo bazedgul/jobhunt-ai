@@ -19,6 +19,7 @@
 
 import { aiChat as defaultAiChat } from '../../../lib/ai/aiClient.js'
 import { validateHonesty } from '../../../lib/jobs/honestyGuard.js'
+import { PROMPT_SAFETY_GUIDANCE, wrapUntrusted } from '../../../lib/ai/promptSafety.js'
 import { RELATION_LABELS } from './introRanker.js'
 
 export const DRAFT_VARIANTS = [
@@ -70,7 +71,7 @@ export function getVariant(id) {
 export function buildIntroMessages({
   connection = {},
   company = {},
-  relationType = 'current_employee',
+  relationType = 'possible_current_employee',
   userContext = {},
   variant = DEFAULT_VARIANT,
 } = {}) {
@@ -83,12 +84,13 @@ export function buildIntroMessages({
     'If a detail is not provided, simply omit it.',
     'Never mention the recipient\'s email, profile link, or last name.',
     'Keep the message under 90 words. Use a friendly, natural tone.',
+    PROMPT_SAFETY_GUIDANCE,
   ].join(' ')
 
   const facts = [
-    `Recipient first name: ${connection.first_name || 'there'}`,
-    `Recipient company: ${company.name || connection.company_raw || 'unknown'}`,
-    `Recipient position: ${connection.position || 'unknown'}`,
+    `Recipient first name: ${wrapUntrusted(connection.first_name || 'there', 'recipient_first_name')}`,
+    `Recipient company: ${wrapUntrusted(company.name || connection.company_raw || 'unknown', 'recipient_company')}`,
+    `Recipient position: ${wrapUntrusted(connection.position || 'unknown', 'recipient_position')}`,
     `How you know them: ${relationLabel}`,
     `Your verified background: ${userContext.summary || 'not provided'}`,
     `Sign the message as: ${userContext.firstName || 'Me'}`,

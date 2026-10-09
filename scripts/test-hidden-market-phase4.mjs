@@ -114,7 +114,7 @@ async function runPhase4Tests() {
   console.log(`✓ Matching correct (Acme Inc.=ACME, Acme Corp≠Acne Labs, JW borderline=${jw.toFixed(3)})`)
 
   // ------------------------------------------------------------------
-  console.log('\n--- TEST 3: Warm-Intro Ranking Order ---')
+  console.log('\n--- TEST 3: Warm-Intro Ranking Order (evidence-based) ---')
   const target = { name: 'Acme Cloud Labs', domain: 'acmecloud.io' }
   const userContext = {
     pastCompanies: ['Globex'],
@@ -133,30 +133,48 @@ async function runPhase4Tests() {
   const rCity = computeIntroRank(city, target, userContext)
   const rGuess = computeIntroRank(guess, target, userContext)
 
-  assert(rCur.relation_type === 'current_employee', 'Direct connection classified current_employee')
-  assert(rEx.relation_type === 'ex_colleague', 'Shared past employer classified ex_colleague')
+  assert(rCur.relation_type === 'possible_current_employee', 'LinkedIn-export employer match is only a *possible* current employee')
+  assert(rEx.relation_type === 'ex_colleague', 'Shared past employer (from user work history) classified ex_colleague')
   assert(rUni.relation_type === 'same_university', 'Shared university classified same_university')
   assert(rCity.relation_type === 'same_city', 'Shared city classified same_city')
-  assert(rGuess.relation_type === 'second_degree_guess', 'No link classified second_degree_guess')
+  assert(rGuess.relation_type === null, 'No evidence -> no relation, never a guess')
+  assert(rCur.evidence_source === 'linkedin_export', 'possible_current_employee cites the LinkedIn export as evidence')
+  assert(rEx.evidence_source === 'profile_experience', 'ex_colleague evidence is the user profile experience')
   assert(
     rCur.rank_score > rEx.rank_score &&
       rEx.rank_score > rUni.rank_score &&
-      rUni.rank_score > rCity.rank_score &&
-      rCity.rank_score > rGuess.rank_score,
-    'Ranking order must be current_employee > ex_colleague > same_university > same_city > second_degree_guess'
+      rUni.rank_score > rCity.rank_score,
+    'Ranking order must be possible_current_employee > ex_colleague > same_university > same_city'
   )
-  assert(/per LinkedIn export/.test(rCur.reason), 'current_employee reason cites LinkedIn export staleness')
-  assert(rCur.reason !== rGuess.reason, 'Each intro carries a distinct reason')
+  assert(/LinkedIn export/.test(rCur.reason), 'possible_current_employee reason cites LinkedIn export staleness')
+  assert(rCur.reason !== rEx.reason, 'Each intro carries a distinct reason')
 
-  // Seniority bonus
+  // No seniority boost: title must not change the score.
   const senior = computeIntroRank({ first_name: 'F', company_raw: 'Acme Cloud Labs', position: 'Engineering Manager' }, target, userContext)
   const junior = computeIntroRank({ first_name: 'G', company_raw: 'Acme Cloud Labs', position: 'Software Engineer' }, target, userContext)
-  assert(senior.rank_score > junior.rank_score, 'Seniority bonus raises rank for Manager/Lead/Head/Director/CTO')
+  assert(senior.rank_score === junior.rank_score, 'Job title never changes rank score (no seniority boost)')
 
   const ranked = rankIntroCandidates(target, [curEmp, exCol, uni, city, guess], userContext)
-  assert(ranked.length === 2, `Only direct + ex-colleague candidates included, got ${ranked.length}`)
-  assert(ranked[0].relation_type === 'current_employee' && ranked[1].relation_type === 'ex_colleague', 'Candidates sorted by relation strength')
-  console.log('✓ Ranking precedence, seniority bonus and candidate selection verified')
+  assert(ranked.length === 4, `Evidence-backed candidates only (guess excluded), got ${ranked.length}`)
+  assert(
+    ranked[0].relation_type === 'possible_current_employee' && ranked[1].relation_type === 'ex_colleague',
+    'Candidates sorted by evidence strength'
+  )
+
+  // Evidence gating: relations are only emitted when the supporting data exists.
+  const noUniContext = { pastCompanies: [], universities: [], city: '' }
+  assert(computeIntroRank(uni, target, noUniContext).relation_type === null, 'No shared university when user has no education data')
+  assert(computeIntroRank(city, target, noUniContext).relation_type === null, 'No shared city when user has no location data')
+  assert(computeIntroRank({ first_name: 'H', company_raw: 'OtherCo', university: 'Stanford University' }, target, noUniContext).relation_type === null, 'No ex_colleague without user work history')
+
+  // Ambiguous fuzzy match must be flagged for confirmation, never auto-trusted.
+  const fuzzyTarget = { name: 'Vertex' }
+  const fuzzy = computeIntroRank({ first_name: 'I', company_raw: 'Verlex', position: 'Engineer' }, fuzzyTarget, userContext)
+  assert(fuzzy.relation_type === 'possible_current_employee', 'Fuzzy company match still classified as a possible employee')
+  assert(fuzzy.needs_confirmation === true, 'Ambiguous fuzzy match is flagged needs_confirmation')
+  const solid = computeIntroRank({ first_name: 'J', company_raw: 'Acme Cloud Labs', position: 'Engineer' }, target, userContext)
+  assert(solid.needs_confirmation === false, 'Exact company match is not flagged for confirmation')
+  console.log('✓ Evidence-based ranking, evidence gating and fuzzy-match confirmation flag verified')
 
   // ------------------------------------------------------------------
   console.log('\n--- TEST 4: Re-import Dedupe ---')
@@ -200,7 +218,7 @@ async function runPhase4Tests() {
   const messages = buildIntroMessages({
     connection: dirtyConnection,
     company: { name: 'Acme Cloud Labs' },
-    relationType: 'current_employee',
+    relationType: 'possible_current_employee',
     userContext: { summary: 'Senior engineer skilled in React', firstName: 'Me' },
     variant: 'advice',
   })
@@ -229,7 +247,7 @@ async function runPhase4Tests() {
   const drafted = await draftIntro({
     connection: dirtyConnection,
     company: { name: 'Acme Cloud Labs' },
-    relationType: 'current_employee',
+    relationType: 'possible_current_employee',
     userContext: { summary: 'React engineer', firstName: 'Me', profile: mockProfile },
     variant: 'advice',
     aiChatFn: mockAiChat,
@@ -309,6 +327,29 @@ async function runPhase4Tests() {
   assert(master.maxConnections === Infinity, 'Master tier has unlimited connections')
   assert(getNetworkTierConfig('unknown').draftVariants[0] === 'advice', 'Unknown tier falls back to free config')
   console.log('✓ Migration 015 and tier configuration verified')
+
+  // ------------------------------------------------------------------
+  console.log('\n--- TEST 10: Migration 017 + Intro Evidence Persistence ---')
+  const migration17Path = path.join(ROOT, 'supabase', 'migrations', '017_network_relation_evidence.sql')
+  assert(fs.existsSync(migration17Path), 'Migration 017 exists')
+  const migration17Sql = fs.readFileSync(migration17Path, 'utf8')
+  assert(/ADD COLUMN IF NOT EXISTS match_reason/.test(migration17Sql), 'Migration 017 adds match_reason')
+  assert(/ADD COLUMN IF NOT EXISTS evidence_source/.test(migration17Sql), 'Migration 017 adds evidence_source')
+  assert(/ADD COLUMN IF NOT EXISTS confidence/.test(migration17Sql), 'Migration 017 adds confidence')
+  assert(/ADD COLUMN IF NOT EXISTS last_verified_at/.test(migration17Sql), 'Migration 017 adds last_verified_at')
+  assert(/ADD COLUMN IF NOT EXISTS needs_confirmation/.test(migration17Sql), 'Migration 017 adds needs_confirmation')
+  assert(/SET relation_type = 'possible_current_employee'/.test(migration17Sql), 'Migration 017 migrates current_employee -> possible_current_employee')
+  assert(/second_degree_guess/.test(migration17Sql) && /SET relation_type = NULL/.test(migration17Sql), 'Migration 017 drops unverified second-degree guesses')
+  assert(/Rollback Instructions/i.test(migration17Sql), 'Migration 017 includes rollback instructions')
+
+  const serviceSrc = fs.readFileSync(
+    path.join(ROOT, 'src', 'services', 'hiddenMarket', 'network', 'networkService.js'),
+    'utf8'
+  )
+  assert(/export async function confirmIntroMatch/.test(serviceSrc), 'networkService exposes confirmIntroMatch')
+  assert(/match_reason/.test(serviceSrc) && /evidence_source/.test(serviceSrc) && /last_verified_at/.test(serviceSrc), 'saveWarmIntros persists intro evidence columns')
+  assert(/needs_confirmation/.test(serviceSrc), 'saveWarmIntros persists needs_confirmation')
+  console.log('✓ Migration 017 and warm-intro evidence persistence verified')
 
   console.log('\n===============================================================')
   console.log(`   PHASE 4 RESULTS: ${passed} passed, ${failed} failed`)

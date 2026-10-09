@@ -25,17 +25,19 @@ import {
   getWarmIntros,
   saveWarmIntros,
   updateIntroStatus,
+  confirmIntroMatch,
   deleteAllNetworkData,
 } from '../../services/hiddenMarket/network/networkService.js'
 
 const STATUS_OPTIONS = ['suggested', 'drafted', 'sent', 'replied', 'dismissed']
 
 const RELATION_CLS = {
-  current_employee: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  verified_current_employee: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  possible_current_employee: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
   ex_colleague: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
   same_university: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
   same_city: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  second_degree_guess: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
+  second_degree: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
 }
 
 export default function NetworkTab({ user, companies = [], currentPlan = 'free' }) {
@@ -197,7 +199,23 @@ export default function NetworkTab({ user, companies = [], currentPlan = 'free' 
     if (error) toast.error('Failed to update status')
   }
 
+  const handleConfirmMatch = async (intro, confirmed) => {
+    const { error } = await confirmIntroMatch(user.id, intro.id, confirmed)
+    if (error) {
+      toast.error('Failed to update match')
+      return
+    }
+    setIntros(prev => prev.map(i => {
+      if (i.id !== intro.id) return i
+      return confirmed
+        ? { ...i, needs_confirmation: false }
+        : { ...i, status: 'dismissed' }
+    }))
+    toast.success(confirmed ? 'Match confirmed — you can draft now' : 'Match dismissed')
+  }
+
   const reasonFor = (intro) => {
+    if (intro.match_reason) return intro.match_reason
     const company = companiesById[intro.company_id] || {}
     return computeIntroRank(intro.connection || {}, company, userContext).reason
   }
@@ -294,9 +312,11 @@ export default function NetworkTab({ user, companies = [], currentPlan = 'free' 
         ) : (
           <ul className="divide-y divide-slate-800/60">
             {intros.map(intro => {
-              const rel = intro.relation_type || 'second_degree_guess'
-              const cls = RELATION_CLS[rel] || RELATION_CLS.second_degree_guess
+              const rel = intro.relation_type || 'second_degree'
+              const cls = RELATION_CLS[rel] || RELATION_CLS.second_degree
               const company = companiesById[intro.company_id]
+              const needsConfirm = Boolean(intro.needs_confirmation)
+              const dismissed = intro.status === 'dismissed'
               return (
                 <li key={intro.id} className="p-4 flex flex-col md:flex-row md:items-center gap-3">
                   <div className="min-w-0 flex-1 space-y-1">
@@ -310,23 +330,54 @@ export default function NetworkTab({ user, companies = [], currentPlan = 'free' 
                       <span className="text-xs text-slate-500">
                         {company?.name || intro.connection?.company_raw || 'Unknown company'}
                       </span>
+                      {typeof intro.confidence === 'number' && (
+                        <span className="text-[10px] text-slate-500">
+                          {Math.round(intro.confidence * 100)}% match
+                          {intro.evidence_source ? ` · ${intro.evidence_source}` : ''}
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-400">{reasonFor(intro)}</p>
+                    {needsConfirm && (
+                      <p className="text-[11px] text-amber-300">
+                        Company name is only a fuzzy match — confirm it before drafting.
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <select
-                      value={intro.status}
-                      onChange={(e) => changeStatus(intro, e.target.value)}
-                      className="text-xs rounded-lg border bg-slate-900 border-slate-700 text-slate-200 px-2 py-1.5 capitalize"
-                    >
-                      {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                    <button
-                      onClick={() => openDraft(intro)}
-                      className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10"
-                    >
-                      Draft intro
-                    </button>
+                    {needsConfirm ? (
+                      <>
+                        <button
+                          onClick={() => handleConfirmMatch(intro, true)}
+                          className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10"
+                        >
+                          Confirm match
+                        </button>
+                        <button
+                          onClick={() => handleConfirmMatch(intro, false)}
+                          className="px-3 py-1.5 text-xs rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <select
+                          value={intro.status}
+                          onChange={(e) => changeStatus(intro, e.target.value)}
+                          className="text-xs rounded-lg border bg-slate-900 border-slate-700 text-slate-200 px-2 py-1.5 capitalize"
+                        >
+                          {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                        <button
+                          onClick={() => openDraft(intro)}
+                          disabled={dismissed}
+                          className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 disabled:opacity-50"
+                        >
+                          Draft intro
+                        </button>
+                      </>
+                    )}
                   </div>
                 </li>
               )

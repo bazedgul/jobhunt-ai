@@ -151,10 +151,45 @@ export function companiesMatch(connectionCompany, targetName, threshold = 0.88) 
   return jaroWinkler(a, b) >= threshold
 }
 
+/**
+ * Detailed company match with a confidence score and an "ambiguous" flag.
+ *
+ * `ambiguous` is true when a fuzzy company name passes the match threshold but
+ * is NOT confident enough to auto-trust, so the UI must ask the user to confirm
+ * before treating it as a real connection (spec Phase 4).
+ *
+ * @param {string} connectionCompany
+ * @param {string} targetName
+ * @param {Object} [options]
+ * @param {number} [options.threshold=0.88]
+ * @param {number} [options.confirmThreshold=0.93]
+ * @returns {{ matched: boolean, confidence: number, ambiguous: boolean, score: number }}
+ */
+export function companiesMatchDetailed(connectionCompany, targetName, options = {}) {
+  const threshold = options.threshold ?? 0.88
+  const confirmThreshold = options.confirmThreshold ?? 0.93
+  const a = normalizeCompanyName(connectionCompany)
+  const b = normalizeCompanyName(targetName)
+
+  if (!a || !b) return { matched: false, confidence: 0, ambiguous: false, score: 0 }
+  if (a === b) return { matched: true, confidence: 1, ambiguous: false, score: 1 }
+  if (a.length <= 3 || b.length <= 3) return { matched: false, confidence: 0, ambiguous: false, score: 0 }
+
+  const score = jaroWinkler(a, b)
+  const matched = score >= threshold
+  return {
+    matched,
+    confidence: Math.round(score * 1000) / 1000,
+    ambiguous: matched && score < confirmThreshold,
+    score,
+  }
+}
+
 export default {
   normalizeCompanyName,
   jaro,
   jaroWinkler,
   fuzzyMatch,
   companiesMatch,
+  companiesMatchDetailed,
 }

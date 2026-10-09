@@ -45,6 +45,16 @@ import {
 } from '../src/lib/ai/promptSafety.js'
 import * as atsSources from '../src/services/hiddenMarket/collectors/atsSources.js'
 import * as careersDiff from '../src/services/hiddenMarket/collectors/careersDiff.js'
+import {
+  RELATION_WEIGHTS,
+  RELATION_LABELS,
+  RELATION_EVIDENCE_SOURCE,
+  analyzeConnection,
+  computeIntroRank,
+  rankIntroCandidates,
+  buildUserContext,
+} from '../src/services/hiddenMarket/network/introRanker.js'
+import { companiesMatchDetailed } from '../src/services/hiddenMarket/network/normalizeCompany.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -413,6 +423,100 @@ assert(!failedCareers.signals.some(s => removalRegex.test(s.type || '')), 'faile
 
 const scanner = fs.readFileSync(path.join(ROOT, 'src', 'services', 'hiddenMarket', 'collectors', 'atsSources.js'), 'utf8')
 assert(!/role_removed|removed_role/.test(scanner), 'ATS collector defines no removal signal type')
+
+// ---------------------------------------------------------------------------
+section('11. Network relation spec-sync (evidence gating + no guessing)')
+// ---------------------------------------------------------------------------
+assert(!('current_employee' in RELATION_WEIGHTS), 'legacy current_employee weight removed')
+assert(!('second_degree_guess' in RELATION_WEIGHTS), 'legacy second_degree_guess weight removed')
+assert(RELATION_WEIGHTS.verified_current_employee === 100, 'verified_current_employee is the top relation')
+assert(
+  RELATION_WEIGHTS.possible_current_employee > RELATION_WEIGHTS.ex_colleague &&
+    RELATION_WEIGHTS.ex_colleague > RELATION_WEIGHTS.same_university &&
+    RELATION_WEIGHTS.same_university > RELATION_WEIGHTS.same_city,
+  'relation precedence keeps evidence strength ordering'
+)
+assert(RELATION_LABELS.possible_current_employee.includes('Possible'), 'possible_current_employee label is honest')
+assert(RELATION_EVIDENCE_SOURCE.possible_current_employee === 'linkedin_export', 'possible_current_employee cites the export')
+assert(RELATION_EVIDENCE_SOURCE.ex_colleague === 'profile_experience', 'ex_colleague cites profile experience')
+assert(RELATION_EVIDENCE_SOURCE.same_university === 'profile_education', 'same_university cites profile education')
+
+const tgt = { name: 'Acme Cloud Labs', domain: 'acmecloud.io' }
+const ctx = { pastCompanies: ['Globex'], universities: ['Stanford University'], city: 'Karachi' }
+const direct = computeIntroRank({ first_name: 'A', company_raw: 'Acme Cloud Labs', position: 'Engineering Manager' }, tgt, ctx)
+const directPeeri = computeIntroRank({ first_name: 'A2', company_raw: 'Acme Cloud Labs', position: 'Software Engineer' }, tgt, ctx)
+assert(direct.relation_type === 'possible_current_employee', 'export employer -> possible_current_employee')
+assert(direct.rank_score === directPeeri.rank_score, 'no seniority boost: title never changes rank score')
+assert(direct.needs_confirmation === false, 'exact match is not flagged for confirmation')
+
+const exCol = computeIntroRank({ first_name: 'B', company_raw: 'Globex', position: 'Engineer' }, tgt, ctx)
+assert(exCol.relation_type === 'ex_colleague' && exCol.evidence_source === 'profile_experience', 'ex_colleague gated on user work history')
+
+const noHistory = { pastCompanies: [], universities: [], city: '' }
+assert(computeIntroRank({ first_name: 'C', company_raw: 'Globex' }, tgt, noHistory).relation_type === null, 'no ex_colleague without work history')
+assert(computeIntroRank({ first_name: 'D', company_raw: 'Other', university: 'Stanford University' }, tgt, noHistory).relation_type === null, 'no same_university without education data')
+assert(computeIntroRank({ first_name: 'E', company_raw: 'Other', city: 'Karachi' }, tgt, noHistory).relation_type === null, 'no same_city without location data')
+assert(computeIntroRank({ first_name: 'F', company_raw: 'Random' }, tgt, ctx).relation_type === null, 'no relation is invented for a plain connection')
+
+const fuzzyMatch = companiesMatchDetailed('Verlex', 'Vertex')
+assert(fuzzyMatch.matched === true && fuzzyMatch.ambiguous === true, 'borderline company match is ambiguous')
+const fuzzyIntro = computeIntroRank({ first_name: 'G', company_raw: 'Verlex', position: 'Recruiter' }, { name: 'Vertex' }, ctx)
+assert(fuzzyIntro.needs_confirmation === true, 'ambiguous company match needs user confirmation')
+
+const tags = analyzeConnection({ first_name: 'A', company_raw: 'Acme Cloud Labs' }, tgt, ctx).tags
+assert(tags[0] === 'possible_current_employee', 'analyzeConnection returns precedence-ordered tags')
+
+const rankedList = rankIntroCandidates(tgt, [
+  { first_name: 'A', company_raw: 'Acme Cloud Labs' },
+  { first_name: 'B', company_raw: 'Globex' },
+  { first_name: 'F', company_raw: 'Random' },
+], ctx)
+assert(rankedList.length === 2, 'rankIntroCandidates excludes evidence-free connections')
+assert(rankedList[0].relation_type === 'possible_current_employee', 'rankIntroCandidates sorts by evidence strength')
+
+const builtCtx = buildUserContext({
+  parsed_experience: [{ company: 'Globex' }],
+  parsed_education: [{ school: 'Stanford University' }],
+  location: 'Karachi, Pakistan',
+})
+assert(builtCtx.hasWorkHistory === true && builtCtx.hasEducation === true && builtCtx.hasCity === true, 'buildUserContext exposes evidence flags')
+
+// ---------------------------------------------------------------------------
+section('12. Migration 017 + warm-intro evidence persistence')
+// ---------------------------------------------------------------------------
+const migration17 = fs.readFileSync(
+  path.join(ROOT, 'supabase', 'migrations', '017_network_relation_evidence.sql'),
+  'utf8'
+)
+for (const col of ['match_reason', 'evidence_source', 'confidence', 'last_verified_at', 'needs_confirmation']) {
+  assert(new RegExp(`ADD COLUMN IF NOT EXISTS ${col}`).test(migration17), `warm_intros adds ${col}`)
+}
+assert(/SET relation_type = 'possible_current_employee'/.test(migration17), 'migration maps current_employee -> possible_current_employee')
+assert(/second_degree_guess/.test(migration17) && /SET relation_type = NULL/.test(migration17), 'migration drops unverified second-degree guesses')
+assert(/warm_intros_confidence_range/.test(migration17), 'confidence is constrained to 0..1')
+assert(/Rollback Instructions:/.test(migration17), 'migration 017 documents rollback')
+
+const networkServiceSrc = fs.readFileSync(
+  path.join(ROOT, 'src', 'services', 'hiddenMarket', 'network', 'networkService.js'),
+  'utf8'
+)
+assert(/export function buildIntroEvidence/.test(networkServiceSrc), 'networkService exposes buildIntroEvidence')
+assert(/export async function confirmIntroMatch/.test(networkServiceSrc), 'networkService exposes confirmIntroMatch')
+assert(/needs_confirmation/.test(networkServiceSrc) && /match_reason/.test(networkServiceSrc), 'intro evidence columns are persisted')
+
+const drafterSrc = fs.readFileSync(
+  path.join(ROOT, 'src', 'services', 'hiddenMarket', 'network', 'introDrafter.js'),
+  'utf8'
+)
+assert(/relationType = 'possible_current_employee'/.test(drafterSrc), 'intro drafter defaults to possible_current_employee')
+assert(/PROMPT_SAFETY_GUIDANCE/.test(drafterSrc) && /wrapUntrusted/.test(drafterSrc), 'intro drafter wraps imported fields as untrusted')
+
+const networkTabSrc = fs.readFileSync(
+  path.join(ROOT, 'src', 'components', 'hiddenMarket', 'NetworkTab.jsx'),
+  'utf8'
+)
+assert(/confirmIntroMatch/.test(networkTabSrc), 'NetworkTab wires the confirm/reject action')
+assert(/needs_confirmation/.test(networkTabSrc), 'NetworkTab blocks fuzzy matches until confirmed')
 
 // ---------------------------------------------------------------------------
 console.log(`\n${'='.repeat(60)}`)

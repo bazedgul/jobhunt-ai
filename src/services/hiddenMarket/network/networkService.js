@@ -137,8 +137,28 @@ export async function importConnections(userId, rows = [], options = {}) {
 }
 
 /**
+ * Build the evidence columns persisted alongside a warm intro.
+ * @param {Object} cand - output of introRanker.computeIntroRank
+ * @param {string} [now]
+ * @returns {Object}
+ */
+export function buildIntroEvidence(cand = {}, now = new Date().toISOString()) {
+  return {
+    relation_type: cand.relation_type,
+    rank_score: cand.rank_score,
+    match_reason: cand.reason || null,
+    evidence_source: cand.evidence_source || null,
+    confidence: typeof cand.confidence === 'number' ? cand.confidence : null,
+    needs_confirmation: Boolean(cand.needs_confirmation),
+    last_verified_at: now,
+  }
+}
+
+/**
  * Persist ranked warm-intro candidates for a company.
- * Existing rows keep their status/draft; only relation + score are refreshed.
+ * Existing rows keep their status/draft; only relation, score and evidence are
+ * refreshed. `needs_confirmation` is preserved once the user has confirmed or
+ * rejected a fuzzy company match.
  * @param {string} userId
  * @param {string} companyId
  * @param {Array<Object>} candidates - output of introRanker.rankIntroCandidates
@@ -152,7 +172,7 @@ export async function saveWarmIntros(userId, companyId, candidates = []) {
   try {
     const { data: existingRows } = await supabase
       .from('warm_intros')
-      .select('id, connection_id, status, draft_message')
+      .select('id, connection_id, status, draft_message, needs_confirmation')
       .eq('user_id', userId)
       .eq('company_id', companyId)
 
@@ -160,16 +180,18 @@ export async function saveWarmIntros(userId, companyId, candidates = []) {
       (existingRows || []).map(r => [r.connection_id, r])
     )
 
+    const now = new Date().toISOString()
     const toInsert = []
     for (const cand of candidates) {
       const connectionId = cand.connection?.id
       if (!connectionId) continue
       const existing = existingByConnection.get(connectionId)
+      const evidence = buildIntroEvidence(cand, now)
 
       if (existing) {
         await supabase
           .from('warm_intros')
-          .update({ relation_type: cand.relation_type, rank_score: cand.rank_score })
+          .update(evidence)
           .eq('id', existing.id)
           .eq('user_id', userId)
       } else {
@@ -177,8 +199,7 @@ export async function saveWarmIntros(userId, companyId, candidates = []) {
           user_id: userId,
           company_id: companyId,
           connection_id: connectionId,
-          relation_type: cand.relation_type,
-          rank_score: cand.rank_score,
+          ...evidence,
           status: 'suggested',
         })
       }
@@ -209,6 +230,7 @@ export async function getWarmIntros(userId, companyId) {
       .from('warm_intros')
       .select(`
         id, company_id, connection_id, relation_type, rank_score, status, draft_message, created_at,
+        match_reason, evidence_source, confidence, last_verified_at, needs_confirmation,
         network_connections (id, full_name, company_raw, position, connected_on, profile_url)
       `)
       .eq('user_id', userId)
@@ -260,6 +282,36 @@ export async function updateIntroStatus(userId, introId, updates = {}) {
 }
 
 /**
+ * Confirm or reject a fuzzy company match for a warm intro.
+ * Confirming clears `needs_confirmation` so the intro can be drafted; rejecting
+ * marks it `dismissed`. No draft may be generated until a fuzzy match is
+ * confirmed (spec Phase 4).
+ * @param {string} userId
+ * @param {string} introId
+ * @param {boolean} confirmed
+ * @returns {Promise<{ error: Error|null }>}
+ */
+export async function confirmIntroMatch(userId, introId, confirmed) {
+  if (!userId || !introId) return { error: new Error('User ID and Intro ID are required') }
+  try {
+    const payload = confirmed
+      ? { needs_confirmation: false, last_verified_at: new Date().toISOString() }
+      : { status: 'dismissed' }
+
+    const { error } = await supabase
+      .from('warm_intros')
+      .update(payload)
+      .eq('id', introId)
+      .eq('user_id', userId)
+    if (error) throw error
+    return { error: null }
+  } catch (err) {
+    console.error('[NetworkService] confirmIntroMatch error:', err)
+    return { error: err }
+  }
+}
+
+/**
  * Delete ALL of the user's network data (connections + warm intros).
  * @param {string} userId
  * @returns {Promise<{ success: boolean, error: Error|null }>}
@@ -291,10 +343,12 @@ export default {
   connectionKey,
   dedupeConnections,
   buildConnectionRecord,
+  buildIntroEvidence,
   getConnections,
   importConnections,
   saveWarmIntros,
   getWarmIntros,
   updateIntroStatus,
+  confirmIntroMatch,
   deleteAllNetworkData,
 }
