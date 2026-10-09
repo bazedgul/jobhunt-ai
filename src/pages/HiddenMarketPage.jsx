@@ -1,0 +1,786 @@
+/**
+ * Hidden Job Market Engine - Watchlist Dashboard (Phase 1)
+ * Spec Reference: docs/01-hidden-job-market-engine.md
+ */
+
+import { useState, useEffect, useMemo, useCallback } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import toast from 'react-hot-toast'
+import { useTheme } from '../context/ThemeContext'
+import { useAuth } from '../context/AuthContext'
+import { useSubscription } from '../hooks/useSubscription.jsx'
+import {
+  getTargetCompanies,
+  addCompany,
+  updateCompany,
+  deleteCompany,
+  importFromMapDiscovery,
+  importFromJobs,
+  normalizeDomain,
+  TIER_LIMITS,
+} from '../services/hiddenMarket/watchlistService'
+
+const Icons = {
+  radar: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M12 2a10 10 0 1 0 10 10" />
+      <path d="M12 6a6 6 0 1 0 6 6" />
+      <path d="M12 10a2 2 0 1 0 2 2" />
+      <line x1="12" y1="12" x2="20" y2="4" />
+    </svg>
+  ),
+  plus: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  ),
+  search: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <circle cx="11" cy="11" r="8" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  ),
+  filter: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+    </svg>
+  ),
+  trash: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </svg>
+  ),
+  edit: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+    </svg>
+  ),
+  externalLink: (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+      <polyline points="15 3 21 3 21 9" />
+      <line x1="10" y1="14" x2="21" y2="3" />
+    </svg>
+  ),
+  mapPin: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+      <circle cx="12" cy="10" r="3" />
+    </svg>
+  ),
+  briefcase: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+    </svg>
+  ),
+  github: (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
+    </svg>
+  ),
+}
+
+export default function HiddenMarketPage({ setActiveTab }) {
+  const { isDark } = useTheme()
+  const { user } = useAuth()
+  const { plan: subPlan } = useSubscription()
+
+  const currentPlan = (subPlan || 'free').toLowerCase()
+  const companyLimit = TIER_LIMITS[currentPlan] || 10
+
+  // State
+  const [companies, setCompanies] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [priorityFilter, setPriorityFilter] = useState('all')
+  const [sourceFilter, setSourceFilter] = useState('all')
+
+  // Modals state
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
+  const [isImportJobsModalOpen, setIsImportJobsModalOpen] = useState(false)
+  const [isImportMapModalOpen, setIsImportMapModalOpen] = useState(false)
+
+  const [activeCompany, setActiveCompany] = useState(null)
+  const [formData, setFormData] = useState({
+    name: '',
+    domain: '',
+    careers_url: '',
+    github_org: '',
+    priority: 3,
+  })
+
+  // Load companies
+  const loadData = useCallback(async () => {
+    if (!user?.id) return
+    setLoading(true)
+    const { data, error } = await getTargetCompanies(user.id, {
+      query: searchQuery,
+      priority: priorityFilter !== 'all' ? parseInt(priorityFilter, 10) : undefined,
+      source: sourceFilter !== 'all' ? sourceFilter : undefined,
+    })
+
+    if (error) {
+      toast.error('Failed to load watchlist companies')
+    } else {
+      setCompanies(data || [])
+    }
+    setLoading(false)
+  }, [user?.id, searchQuery, priorityFilter, sourceFilter])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  // Count & quota checks
+  const totalCount = companies.length
+  const isAtLimit = totalCount >= companyLimit
+
+  // Handle Create Company
+  const handleCreateCompany = async (e) => {
+    e.preventDefault()
+    if (!formData.name.trim()) {
+      toast.error('Please enter a company name')
+      return
+    }
+
+    if (isAtLimit) {
+      toast.error(`Watchlist limit reached for ${currentPlan.toUpperCase()} plan (${companyLimit} companies). Upgrade to add more!`)
+      return
+    }
+
+    const { data, error } = await addCompany(user.id, formData)
+    if (error) {
+      toast.error(error.message)
+      return
+    }
+
+    toast.success(`"${formData.name}" added to watchlist!`)
+    setIsAddModalOpen(false)
+    setFormData({ name: '', domain: '', careers_url: '', github_org: '', priority: 3 })
+    loadData()
+  }
+
+  // Handle Update Company
+  const handleUpdateCompany = async (e) => {
+    e.preventDefault()
+    if (!activeCompany?.id) return
+
+    const { error } = await updateCompany(user.id, activeCompany.id, {
+      careers_url: formData.careers_url,
+      github_org: formData.github_org,
+      priority: formData.priority,
+    })
+
+    if (error) {
+      toast.error(error.message)
+      return
+    }
+
+    toast.success('Company updated successfully!')
+    setIsEditModalOpen(false)
+    setActiveCompany(null)
+    loadData()
+  }
+
+  // Handle Delete Company
+  const handleDeleteCompany = async () => {
+    if (!activeCompany?.id) return
+
+    const { success, error } = await deleteCompany(user.id, activeCompany.id)
+    if (error || !success) {
+      toast.error(error?.message || 'Failed to delete company')
+      return
+    }
+
+    toast.success(`Removed "${activeCompany.name}" from watchlist`)
+    setIsDeleteModalOpen(false)
+    setActiveCompany(null)
+    loadData()
+  }
+
+  // Handle 1-Click Import from Saved Jobs
+  const handleImportSavedJobs = async () => {
+    try {
+      // Pull saved jobs from localStorage / window cache
+      const storedJobs = JSON.parse(localStorage.getItem('saved_jobs') || '[]')
+      if (!storedJobs.length) {
+        toast.error('No saved jobs found to import')
+        return
+      }
+
+      const res = await importFromJobs(user.id, storedJobs)
+      if (res.added > 0) {
+        toast.success(`Imported ${res.added} companies from your saved jobs!`)
+        loadData()
+      } else {
+        toast.info('No new companies to import (duplicates skipped)')
+      }
+      setIsImportJobsModalOpen(false)
+    } catch (err) {
+      toast.error('Error importing from saved jobs')
+    }
+  }
+
+  // Handle 1-Click Import from Map Discovery
+  const handleImportMapDiscovery = async () => {
+    try {
+      // Pull businesses from map discovery cache
+      const storedBusinesses = JSON.parse(localStorage.getItem('map_discovery_businesses') || '[]')
+      if (!storedBusinesses.length) {
+        toast.error('No businesses found in Map Discovery history')
+        return
+      }
+
+      const res = await importFromMapDiscovery(user.id, storedBusinesses)
+      if (res.added > 0) {
+        toast.success(`Imported ${res.added} companies from Map Discovery!`)
+        loadData()
+      } else {
+        toast.info('No new companies to import (duplicates skipped)')
+      }
+      setIsImportMapModalOpen(false)
+    } catch (err) {
+      toast.error('Error importing from Map Discovery')
+    }
+  }
+
+  // Priority color helper
+  const getPriorityBadge = (priority) => {
+    switch (priority) {
+      case 1:
+        return <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-red-500/20 text-red-400 border border-red-500/30">P1 - Highest</span>
+      case 2:
+        return <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">P2 - High</span>
+      case 3:
+        return <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">P3 - Medium</span>
+      case 4:
+        return <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">P4 - Low</span>
+      default:
+        return <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-gray-500/20 text-gray-400 border border-gray-500/30">P5 - Lowest</span>
+    }
+  }
+
+  return (
+    <div className={`min-h-screen p-4 md:p-6 lg:p-8 transition-colors ${isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+      <div className="max-w-7xl mx-auto space-y-6">
+
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-6 border-slate-700/40">
+          <div>
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
+                {Icons.radar}
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">Hidden Job Market Engine</h1>
+                <p className="text-sm text-slate-400">
+                  Track target companies and detect unlisted hiring signals 1–3 weeks before public job postings.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Actions & Quota */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className={`px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-2 ${
+              isAtLimit
+                ? 'bg-red-500/10 text-red-400 border-red-500/30'
+                : 'bg-slate-800/60 text-slate-300 border-slate-700/60'
+            }`}>
+              <span className="capitalize font-semibold text-cyan-400">{currentPlan} Plan:</span>
+              <span>{totalCount} / {companyLimit} Companies</span>
+            </div>
+
+            <button
+              onClick={() => setIsImportMapModalOpen(true)}
+              className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-700 hover:border-cyan-500/50 bg-slate-800/40 hover:bg-slate-800 text-slate-200 transition-all flex items-center gap-1.5"
+            >
+              {Icons.mapPin}
+              <span>Import Map</span>
+            </button>
+
+            <button
+              onClick={() => setIsImportJobsModalOpen(true)}
+              className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-700 hover:border-cyan-500/50 bg-slate-800/40 hover:bg-slate-800 text-slate-200 transition-all flex items-center gap-1.5"
+            >
+              {Icons.briefcase}
+              <span>Import Jobs</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setFormData({ name: '', domain: '', careers_url: '', github_org: '', priority: 3 })
+                setIsAddModalOpen(true)
+              }}
+              disabled={isAtLimit}
+              className={`px-4 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 shadow-lg transition-all ${
+                isAtLimit
+                  ? 'opacity-50 cursor-not-allowed bg-slate-700 text-slate-400'
+                  : 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-cyan-500/20'
+              }`}
+            >
+              {Icons.plus}
+              <span>Add Company</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Search & Filters */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="relative">
+            <span className="absolute left-3 top-3 text-slate-400">{Icons.search}</span>
+            <input
+              type="text"
+              placeholder="Search companies or domain..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border bg-slate-900/60 border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-400 whitespace-nowrap">Priority:</span>
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              className="w-full py-2 px-3 text-sm rounded-lg border bg-slate-900/60 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+            >
+              <option value="all">All Priorities</option>
+              <option value="1">P1 - Highest</option>
+              <option value="2">P2 - High</option>
+              <option value="3">P3 - Medium</option>
+              <option value="4">P4 - Low</option>
+              <option value="5">P5 - Lowest</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-400 whitespace-nowrap">Source:</span>
+            <select
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
+              className="w-full py-2 px-3 text-sm rounded-lg border bg-slate-900/60 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+            >
+              <option value="all">All Sources</option>
+              <option value="manual">Manual Entry</option>
+              <option value="map_discovery">Map Discovery</option>
+              <option value="job_board">Job Board</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Company Watchlist Table */}
+        <div className="rounded-xl border border-slate-800 bg-slate-900/40 overflow-hidden shadow-sm">
+          {loading ? (
+            <div className="p-12 text-center text-slate-400">
+              <div className="w-8 h-8 mx-auto border-3 border-cyan-500 border-t-transparent rounded-full animate-spin mb-3" />
+              <span>Loading watchlist...</span>
+            </div>
+          ) : companies.length === 0 ? (
+            <div className="p-12 text-center space-y-3">
+              <div className="w-12 h-12 mx-auto rounded-full bg-slate-800/80 flex items-center justify-center text-cyan-400">
+                {Icons.radar}
+              </div>
+              <h3 className="text-lg font-medium">No target companies in watchlist</h3>
+              <p className="text-sm text-slate-400 max-w-md mx-auto">
+                Add companies manually or import them from Map Discovery or Saved Jobs to begin collecting early hiring signals.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-800/50 text-slate-400 uppercase text-xs tracking-wider border-b border-slate-800">
+                  <tr>
+                    <th className="py-3 px-4">Company</th>
+                    <th className="py-3 px-4">Domain</th>
+                    <th className="py-3 px-4">Careers URL</th>
+                    <th className="py-3 px-4">GitHub Org</th>
+                    <th className="py-3 px-4">Priority</th>
+                    <th className="py-3 px-4">Source</th>
+                    <th className="py-3 px-4">Hiring Score</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {companies.map((company) => (
+                    <tr key={company.id} className="hover:bg-slate-800/30 transition-colors">
+                      <td className="py-3.5 px-4 font-semibold text-slate-100 flex items-center gap-2">
+                        <span>{company.name}</span>
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-300">
+                        {company.domain ? (
+                          <a
+                            href={`https://${company.domain}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-cyan-400 hover:underline flex items-center gap-1 font-mono text-xs"
+                          >
+                            <span>{company.domain}</span>
+                            {Icons.externalLink}
+                          </a>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-300">
+                        {company.careers_url ? (
+                          <a
+                            href={company.careers_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-400 hover:underline flex items-center gap-1 text-xs truncate max-w-[180px]"
+                          >
+                            <span className="truncate">{company.careers_url}</span>
+                            {Icons.externalLink}
+                          </a>
+                        ) : (
+                          <span className="text-slate-500 text-xs">Manual URL not set</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-300">
+                        {company.github_org ? (
+                          <a
+                            href={`https://github.com/${company.github_org}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-slate-300 hover:text-white flex items-center gap-1 text-xs"
+                          >
+                            {Icons.github}
+                            <span>{company.github_org}</span>
+                          </a>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {getPriorityBadge(company.priority)}
+                      </td>
+                      <td className="py-3.5 px-4 capitalize text-xs text-slate-400">
+                        {company.source.replace('_', ' ')}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="px-2 py-0.5 rounded text-xs font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                          {company.hiring_score > 0 ? `${company.hiring_score}/100` : 'Awaiting Signals'}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => {
+                              setActiveCompany(company)
+                              setFormData({
+                                name: company.name,
+                                domain: company.domain || '',
+                                careers_url: company.careers_url || '',
+                                github_org: company.github_org || '',
+                                priority: company.priority || 3,
+                              })
+                              setIsEditModalOpen(true)
+                            }}
+                            className="p-1.5 rounded hover:bg-slate-700/60 text-slate-300 hover:text-white transition-colors"
+                            title="Edit"
+                          >
+                            {Icons.edit}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setActiveCompany(company)
+                              setIsDeleteModalOpen(true)
+                            }}
+                            className="p-1.5 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
+                            title="Delete"
+                          >
+                            {Icons.trash}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+      </div>
+
+      {/* Add Company Modal */}
+      <AnimatePresence>
+        {isAddModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-4"
+            >
+              <h2 className="text-lg font-bold text-slate-100">Add Target Company</h2>
+              <form onSubmit={handleCreateCompany} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Company Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Acme Corp"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border bg-slate-800 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Company Domain (e.g. acme.com)</label>
+                  <input
+                    type="text"
+                    placeholder="https://www.acme.com/"
+                    value={formData.domain}
+                    onChange={(e) => setFormData({ ...formData, domain: e.target.value })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border bg-slate-800 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">Domain will be automatically normalized.</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Careers Page URL (Manual)</label>
+                  <input
+                    type="url"
+                    placeholder="https://acme.com/careers"
+                    value={formData.careers_url}
+                    onChange={(e) => setFormData({ ...formData, careers_url: e.target.value })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border bg-slate-800 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">Direct URL to careers page for signal diff checks.</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">GitHub Organization (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. stripe"
+                    value={formData.github_org}
+                    onChange={(e) => setFormData({ ...formData, github_org: e.target.value })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border bg-slate-800 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Priority</label>
+                  <select
+                    value={formData.priority}
+                    onChange={(e) => setFormData({ ...formData, priority: parseInt(e.target.value, 10) })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border bg-slate-800 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value={1}>P1 - Highest</option>
+                    <option value={2}>P2 - High</option>
+                    <option value={3}>P3 - Medium</option>
+                    <option value={4}>P4 - Low</option>
+                    <option value={5}>P5 - Lowest</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddModalOpen(false)}
+                    className="px-4 py-2 text-xs font-medium rounded-lg text-slate-300 hover:bg-slate-800 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors"
+                  >
+                    Save Company
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit Company Modal */}
+      <AnimatePresence>
+        {isEditModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-4"
+            >
+              <h2 className="text-lg font-bold text-slate-100">Edit {activeCompany?.name}</h2>
+              <form onSubmit={handleUpdateCompany} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Careers Page URL (Manual)</label>
+                  <input
+                    type="url"
+                    placeholder="https://acme.com/careers"
+                    value={formData.careers_url}
+                    onChange={(e) => setFormData({ ...formData, careers_url: e.target.value })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border bg-slate-800 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">GitHub Organization</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. stripe"
+                    value={formData.github_org}
+                    onChange={(e) => setFormData({ ...formData, github_org: e.target.value })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border bg-slate-800 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Priority</label>
+                  <select
+                    value={formData.priority}
+                    onChange={(e) => setFormData({ ...formData, priority: parseInt(e.target.value, 10) })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border bg-slate-800 border-slate-700 text-slate-100 focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value={1}>P1 - Highest</option>
+                    <option value={2}>P2 - High</option>
+                    <option value={3}>P3 - Medium</option>
+                    <option value={4}>P4 - Low</option>
+                    <option value={5}>P5 - Lowest</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditModalOpen(false)}
+                    className="px-4 py-2 text-xs font-medium rounded-lg text-slate-300 hover:bg-slate-800 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Confirmation Modal */}
+      <AnimatePresence>
+        {isDeleteModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-sm rounded-2xl border border-red-500/30 bg-slate-900 p-6 shadow-2xl space-y-4"
+            >
+              <h2 className="text-lg font-bold text-red-400">Remove from Watchlist?</h2>
+              <p className="text-sm text-slate-300">
+                Are you sure you want to remove <span className="font-semibold text-white">"{activeCompany?.name}"</span>?
+                Its associated hiring signals and scoring history will also be removed.
+              </p>
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  onClick={() => setIsDeleteModalOpen(false)}
+                  className="px-4 py-2 text-xs font-medium rounded-lg text-slate-300 hover:bg-slate-800 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDeleteCompany}
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-500 text-white transition-colors"
+                >
+                  Yes, Remove
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Import from Saved Jobs Confirmation */}
+      <AnimatePresence>
+        {isImportJobsModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-2 text-cyan-400">
+                {Icons.briefcase}
+                <h2 className="text-lg font-bold text-slate-100">Import from Saved Jobs</h2>
+              </div>
+              <p className="text-sm text-slate-300">
+                Automatically extract company names and job links from your saved and applied jobs into your watchlist.
+              </p>
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  onClick={() => setIsImportJobsModalOpen(false)}
+                  className="px-4 py-2 text-xs font-medium rounded-lg text-slate-300 hover:bg-slate-800 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleImportSavedJobs}
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors"
+                >
+                  Import Now
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Import from Map Discovery Confirmation */}
+      <AnimatePresence>
+        {isImportMapModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-2 text-cyan-400">
+                {Icons.mapPin}
+                <h2 className="text-lg font-bold text-slate-100">Import from Map Discovery</h2>
+              </div>
+              <p className="text-sm text-slate-300">
+                Import businesses and tech companies discovered on the interactive Map Discovery radar directly to your watchlist.
+              </p>
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  onClick={() => setIsImportMapModalOpen(false)}
+                  className="px-4 py-2 text-xs font-medium rounded-lg text-slate-300 hover:bg-slate-800 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleImportMapDiscovery}
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors"
+                >
+                  Import Now
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+    </div>
+  )
+}

@@ -35,6 +35,9 @@ export { default as RecruiterOutreachPage } from './RecruiterOutreachPage'
 // Intent Prediction Phase 2 - AI Outreach
 export { default as AIOutreachPage } from './AIOutreachPage'
 
+// Hidden Job Market Engine
+export { default as HiddenMarketPage } from './HiddenMarketPage'
+
 // Re-export from components (these will be moved later)
 export { default as SkillGapPage } from '../components/SkillGapPage'
 export { default as MarketInsightsPage } from '../components/MarketInsightsPage'

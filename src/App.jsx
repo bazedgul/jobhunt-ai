@@ -56,6 +56,7 @@ import {
   FreelancingAnalyticsPage,
   InterviewMobilePage,
   RecruiterOutreachPage,
+  HiddenMarketPage,
 } from './pages'
 import { lazy, Suspense } from 'react'
 
@@ -239,6 +240,7 @@ function AppContent() {
       aiOutreach: 'AI Outreach Agent',
       mapDiscovery: 'Map Discovery',
       freelancePlatformAgent: 'Freelance Platform Agent',
+      hiddenMarket: 'Hidden Job Market',
     }
     return titles[activeTab] || 'Dashboard'
   }
@@ -523,6 +525,11 @@ function AppContent() {
               <Suspense fallback={<PageLoader />}>
                 <FreelancePlatformPage setActiveTab={setActiveTab} />
               </Suspense>
+            )}
+
+            {/* Hidden Job Market Engine */}
+            {activeTab === 'hiddenMarket' && (
+              <HiddenMarketPage setActiveTab={setActiveTab} />
             )}
 
             {/* Invite Accept Page - shown when there's an invite token */}

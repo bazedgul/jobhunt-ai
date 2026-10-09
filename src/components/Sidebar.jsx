@@ -617,6 +617,25 @@ const Sidebar = ({ activeTab, setActiveTab, stats, isMobile = false, user, isSup
           color="text-neon-cyan"
         />
 
+        {/* Hidden Job Market - Main Menu Item */}
+        <MenuItem
+          id="hiddenMarket"
+          label="Hidden Job Market"
+          badge="NEW"
+          icon={
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 2a10 10 0 1 0 10 10" />
+              <path d="M12 6a6 6 0 1 0 6 6" />
+              <path d="M12 10a2 2 0 1 0 2 2" />
+              <line x1="12" y1="12" x2="20" y2="4" />
+            </svg>
+          }
+          isActive={activeTab === 'hiddenMarket'}
+          onClick={setActiveTab}
+          isDark={isDark}
+          color="text-neon-cyan"
+        />
+
         {/* AI Tools Section */}
         <MenuSection
           title="AI Tools"
