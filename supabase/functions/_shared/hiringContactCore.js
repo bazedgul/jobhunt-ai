@@ -19,24 +19,33 @@ export function normalizeText(text) {
   return String(text).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+export function isPrivateIP(hostname) {
+  if (!hostname) return true;
+  const h = String(hostname).toLowerCase();
+  if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return true;
+  if (h.startsWith('169.254.')) return true;
+  if (h.startsWith('::ffff:169.254.')) return true;
+  if (h.startsWith('10.')) return true;
+  if (h.startsWith('172.')) {
+    const p = h.split('.');
+    if (p.length >= 2) {
+      const s = parseInt(p[1], 10);
+      if (!Number.isNaN(s) && s >= 16 && s <= 31) return true;
+    }
+  }
+  if (h.startsWith('192.168.')) return true;
+  if (h.startsWith('fc00:') || h.startsWith('fd00:')) return true;
+  if (h.startsWith('fe80:')) return true;
+  return false;
+}
+
 export function isAllowedDomain(hostname, allowedHosts = []) {
   if (!hostname) return false;
+  if (isPrivateIP(hostname)) return false;
   const host = String(hostname).toLowerCase();
-  if (host === 'localhost') return false;
-  if (host === '127.0.0.1' || host === '[::1]') return false;
-  if (host.startsWith('169.254.')) return false;
-  if (host.startsWith('::ffff:169.254.')) return false;
-  if (host.startsWith('10.')) return false;
-  if (host.startsWith('172.')) {
-    const p = host.split('.');
-    const s = parseInt(p[1], 10);
-    if (s >= 16 && s <= 31) return false;
-  }
-  if (host.startsWith('192.168.')) return false;
-  if (host.startsWith('fc00:') || host.startsWith('fd00:')) return false;
-  if (host.startsWith('fe80:')) return false;
   for (const ah of allowedHosts) {
     const a = String(ah).toLowerCase();
+    if (!a) continue;
     if (a === host) return true;
     if (host.endsWith('.' + a)) return true;
   }
@@ -44,11 +53,11 @@ export function isAllowedDomain(hostname, allowedHosts = []) {
 }
 
 export function computeConfidence(inferred, extracted) {
-  const infTeam = (inferred?.team || '').toLowerCase();
-  const infFunc = (inferred?.function || '').toLowerCase();
-  const extTeam = (extracted?.team || '').toLowerCase();
-  const extFunc = (extracted?.function || '').toLowerCase();
-  const extTitle = (extracted?.title || '').toLowerCase();
+  const infTeam = (inferred?.team || '').toLowerCase().trim();
+  const infFunc = (inferred?.function || '').toLowerCase().trim();
+  const extTeam = (extracted?.team || '').toLowerCase().trim();
+  const extFunc = (extracted?.function || '').toLowerCase().trim();
+  const extTitle = (extracted?.title || '').toLowerCase().trim();
   const hasDirectTeam = infTeam && extTeam && infTeam === extTeam;
   const hasDirectRole = infFunc && extFunc && infFunc === extFunc;
   const hasStrongTitle = extTitle && infFunc && (extTitle.includes(infFunc) || extTitle.includes('engineer') || extTitle.includes('engineering'));
@@ -84,7 +93,7 @@ export function validateInferredTeam(data) {
   if (!data || typeof data !== 'object') return { valid: false, error: 'Invalid inferred team data' };
   const req = ['function', 'team', 'seniority'];
   for (const k of req) {
-    if (!data[k] || typeof data[k] !== 'string') return { valid: false, error: `Missing ${k}` };
+    if (!data[k] || typeof data[k] !== 'string' || !data[k].trim()) return { valid: false, error: `Missing ${k}` };
   }
   return { valid: true };
 }
