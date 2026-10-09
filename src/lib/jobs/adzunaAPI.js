@@ -7,7 +7,7 @@
  * Requires: VITE_ADZUNA_APP_ID and VITE_ADZUNA_API_KEY
  */
 
-import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+import { fetchWithTimeout } from '../utils/fetchWithTimeout.js'
 
 // Use CORS proxy for browser requests
 const CORS_PROXY = 'https://api.allorigins.win/raw?url='
@@ -138,7 +138,7 @@ export const fetchAdzunaJobs = async ({
 
 // Check if Adzuna is configured
 export const isAdzunaConfigured = () => {
-  return !!(import.meta.env.VITE_ADZUNA_APP_ID && import.meta.env.VITE_ADZUNA_API_KEY)
+  return !!(import.meta?.env?.VITE_ADZUNA_APP_ID && import.meta?.env?.VITE_ADZUNA_API_KEY)
 }
 
 export default {

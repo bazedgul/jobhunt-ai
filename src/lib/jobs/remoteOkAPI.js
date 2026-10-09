@@ -5,17 +5,16 @@
  * https://remoteok.com/api
  */
 
-import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+import { fetchWithTimeout } from '../utils/fetchWithTimeout.js'
+import { matchesJobQuery, matchesRegion } from './jobUtils.js'
 
-// CORS proxies (fallback chain)
+// CORS proxies (fallback only)
 const CORS_PROXIES = [
   'https://api.allorigins.win/raw?url=',
-  'https://corsproxy.io/?',
-  'https://api.codetabs.com/v1/proxy?quest=',
 ]
 
 const BASE_URL = 'https://remoteok.com/api'
-const API_TIMEOUT = 15000 // 15 seconds per proxy attempt
+const API_TIMEOUT = 8000
 
 // Normalize job data to common format
 const normalizeJob = (job) => ({
@@ -23,7 +22,8 @@ const normalizeJob = (job) => ({
   source: 'remoteok',
   title: job.position || job.title || 'Unknown Position',
   company: job.company || 'Unknown Company',
-  location: job.location || 'Remote',
+  location: job.location || 'Worldwide Remote',
+  candidateRequiredLocation: job.location || 'Worldwide',
   remote: true,
   salary: job.salary || null,
   salaryMin: parseSalary(job.salary_min),
@@ -45,11 +45,22 @@ const parseSalary = (salary) => {
 }
 
 /**
- * Fetch with CORS proxy fallback and timeout
+ * Fetch with direct attempt first, then CORS proxy fallback
  */
 const fetchWithProxy = async (url) => {
-  let lastError = null
+  // 1. Try direct fetch first
+  try {
+    const response = await fetchWithTimeout(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0' }
+    }, 6000)
+    if (response.ok) {
+      return response
+    }
+  } catch (e) {
+    // Direct fetch failed, fallback to proxies
+  }
 
+  // 2. Try proxy fallback
   for (const proxy of CORS_PROXIES) {
     try {
       const proxyUrl = `${proxy}${encodeURIComponent(url)}`
@@ -58,12 +69,11 @@ const fetchWithProxy = async (url) => {
         return response
       }
     } catch (e) {
-      lastError = e
       console.log(`Proxy ${proxy} failed:`, e.message)
     }
   }
 
-  throw new Error(lastError?.message || 'All CORS proxies failed')
+  throw new Error('Failed to fetch RemoteOK jobs')
 }
 
 /**
@@ -72,8 +82,10 @@ const fetchWithProxy = async (url) => {
  * @param {string} options.query - Search query
  * @param {string[]} options.tags - Filter by tags
  * @param {number} options.limit - Max results
+ * @param {string} options.location - Location or region
+ * @param {string} options.region - Geographic region
  */
-export const fetchRemoteOkJobs = async ({ query = '', tags = [], limit = 50 } = {}) => {
+export const fetchRemoteOkJobs = async ({ query = '', tags = [], limit = 50, location = '', region = '' } = {}) => {
   try {
     const response = await fetchWithProxy(BASE_URL)
     let jobs = await response.json()
@@ -83,15 +95,9 @@ export const fetchRemoteOkJobs = async ({ query = '', tags = [], limit = 50 } = 
       jobs = jobs.slice(1)
     }
 
-    // Filter by query
+    // Filter by query using intelligent matching
     if (query) {
-      const q = query.toLowerCase()
-      jobs = jobs.filter(job =>
-        (job.position?.toLowerCase().includes(q)) ||
-        (job.company?.toLowerCase().includes(q)) ||
-        (job.description?.toLowerCase().includes(q)) ||
-        (job.tags?.some(tag => tag.toLowerCase().includes(q)))
-      )
+      jobs = jobs.filter(job => matchesJobQuery(job, query))
     }
 
     // Filter by tags
@@ -103,6 +109,12 @@ export const fetchRemoteOkJobs = async ({ query = '', tags = [], limit = 50 } = 
       )
     }
 
+    // Filter by region / location
+    const targetRegion = region || location
+    if (targetRegion && targetRegion !== 'all') {
+      jobs = jobs.filter(job => matchesRegion(job.location, targetRegion))
+    }
+
     // Limit results
     jobs = jobs.slice(0, limit)
 
@@ -110,7 +122,7 @@ export const fetchRemoteOkJobs = async ({ query = '', tags = [], limit = 50 } = 
     return jobs.map(normalizeJob)
   } catch (error) {
     console.error('RemoteOK API error:', error)
-    throw error
+    return []
   }
 }
 

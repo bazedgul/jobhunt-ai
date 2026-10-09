@@ -5,7 +5,7 @@
  * https://www.themuse.com/developers/api/v2
  */
 
-import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+import { fetchWithTimeout } from '../utils/fetchWithTimeout.js'
 
 // Use CORS proxy for browser requests
 const CORS_PROXY = 'https://api.allorigins.win/raw?url='

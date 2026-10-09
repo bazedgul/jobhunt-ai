@@ -5,24 +5,32 @@
  * https://arbeitnow.com/api/job-board-api
  */
 
-import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+import { fetchWithTimeout } from '../utils/fetchWithTimeout.js'
+import { matchesJobQuery, matchesRegion } from './jobUtils.js'
 
-// CORS proxies (fallback chain)
+// CORS proxies (fallback only)
 const CORS_PROXIES = [
   'https://api.allorigins.win/raw?url=',
-  'https://corsproxy.io/?',
-  'https://api.codetabs.com/v1/proxy?quest=',
 ]
 
 const BASE_URL = 'https://arbeitnow.com/api/job-board-api'
-const API_TIMEOUT = 15000 // 15 seconds per proxy attempt
+const API_TIMEOUT = 8000
 
 /**
- * Fetch with CORS proxy fallback and timeout
+ * Fetch with direct attempt first, then CORS proxy fallback
  */
 const fetchWithProxy = async (url) => {
-  let lastError = null
+  // 1. Try direct fetch first
+  try {
+    const response = await fetchWithTimeout(url, {}, 6000)
+    if (response.ok) {
+      return response
+    }
+  } catch (e) {
+    // Direct fetch failed, fallback to proxies
+  }
 
+  // 2. Try proxy fallback
   for (const proxy of CORS_PROXIES) {
     try {
       const proxyUrl = `${proxy}${encodeURIComponent(url)}`
@@ -31,12 +39,11 @@ const fetchWithProxy = async (url) => {
         return response
       }
     } catch (e) {
-      lastError = e
       console.log(`Proxy ${proxy} failed:`, e.message)
     }
   }
 
-  throw new Error(lastError?.message || 'All CORS proxies failed')
+  throw new Error('Failed to fetch Arbeitnow jobs')
 }
 
 // Normalize job data to common format
@@ -45,7 +52,8 @@ const normalizeJob = (job) => ({
   source: 'arbeitnow',
   title: job.title || 'Unknown Position',
   company: job.company_name || 'Unknown Company',
-  location: job.location || 'Remote',
+  location: job.location || (job.remote ? 'Remote (EU)' : 'Europe'),
+  candidateRequiredLocation: job.remote ? 'Remote / EU' : (job.location || 'Europe'),
   remote: job.remote || false,
   salary: null, // Arbeitnow doesn't provide salary
   salaryMin: null,
@@ -69,6 +77,8 @@ const normalizeJob = (job) => ({
  * @param {boolean} options.visaSponsorship - Visa sponsorship jobs
  * @param {number} options.page - Page number
  * @param {number} options.limit - Max results
+ * @param {string} options.location - Location or region
+ * @param {string} options.region - Geographic region
  */
 export const fetchArbeitnowJobs = async ({
   query = '',
@@ -76,6 +86,8 @@ export const fetchArbeitnowJobs = async ({
   visaSponsorship = false,
   page = 1,
   limit = 50,
+  location = '',
+  region = '',
 } = {}) => {
   try {
     // Build URL with query params
@@ -92,15 +104,9 @@ export const fetchArbeitnowJobs = async ({
     const data = await response.json()
     let jobs = data.data || []
 
-    // Filter by query
+    // Filter by query using intelligent matching
     if (query) {
-      const q = query.toLowerCase()
-      jobs = jobs.filter(job =>
-        (job.title?.toLowerCase().includes(q)) ||
-        (job.company_name?.toLowerCase().includes(q)) ||
-        (job.description?.toLowerCase().includes(q)) ||
-        (job.tags?.some(tag => tag.toLowerCase().includes(q)))
-      )
+      jobs = jobs.filter(job => matchesJobQuery(job, query))
     }
 
     // Filter by remote
@@ -113,6 +119,17 @@ export const fetchArbeitnowJobs = async ({
       jobs = jobs.filter(job => job.visa_sponsorship === true)
     }
 
+    // Filter by region (Arbeitnow is EU/UK-centric)
+    const targetRegion = region || location
+    if (targetRegion && targetRegion !== 'all') {
+      if (targetRegion === 'worldwide') {
+        // Only return remote jobs or visa-sponsored jobs for worldwide users
+        jobs = jobs.filter(job => job.remote === true || job.visa_sponsorship === true)
+      } else {
+        jobs = jobs.filter(job => matchesRegion(job.location, targetRegion))
+      }
+    }
+
     // Limit results
     jobs = jobs.slice(0, limit)
 
@@ -120,7 +137,7 @@ export const fetchArbeitnowJobs = async ({
     return jobs.map(normalizeJob)
   } catch (error) {
     console.error('Arbeitnow API error:', error)
-    throw error
+    return []
   }
 }
 

@@ -14,6 +14,8 @@ import {
   hasValidApiKey,
 } from './providers'
 import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+import { sanitizeMessages } from './piiStripper.js'
+import { isOverDailyBudget, recordProviderUsage } from './budgetGuard.js'
 
 // Default timeout for AI calls
 const AI_TIMEOUT = 45000 // 45 seconds
@@ -63,6 +65,8 @@ export const getProviderForFeature = (featureName) => {
  * @param {number} options.temperature - Temperature (0-1)
  * @param {number} options.maxTokens - Max tokens
  * @param {string} options.providerId - Override provider (optional)
+ * @param {boolean} [options.stripCandidatePII=true] - Scrub PII from prompt
+ * @param {string} [options.userId=null] - User ID for usage accounting
  * @returns {Promise<Object>} - AI response
  */
 export const aiChat = async ({
@@ -72,8 +76,13 @@ export const aiChat = async ({
   temperature = 0.7,
   maxTokens = 4000,
   providerId = null,
+  stripCandidatePII = true,
+  userId = null,
 }) => {
   const settings = getAISettings()
+
+  // Sanitize candidate PII to protect privacy
+  const sanitizedMessages = stripCandidatePII ? sanitizeMessages(messages) : messages
 
   // Get provider (override > feature-specific > default)
   let provider = providerId
@@ -88,6 +97,11 @@ export const aiChat = async ({
   let lastError = null
 
   for (const tryProviderId of providersToTry) {
+    // Check 80% daily budget guard
+    if (isOverDailyBudget(tryProviderId)) {
+      continue
+    }
+
     const tryProvider = getProvider(tryProviderId)
 
     // Get all available keys for this provider
@@ -102,11 +116,14 @@ export const aiChat = async ({
     for (const apiKey of allKeys) {
       try {
         const response = await callProvider(tryProvider, apiKey, {
-          messages,
+          messages: sanitizedMessages,
           jsonMode,
           temperature,
           maxTokens,
         })
+
+        // Record successful call towards daily budget
+        recordProviderUsage(tryProviderId, response.usage?.total_tokens || 0, userId)
 
         return {
           ...response,

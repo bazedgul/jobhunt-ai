@@ -2,12 +2,13 @@
  * Job Aggregator - Combines multiple job sources
  */
 
-import { fetchRemoteOkJobs } from './remoteOkAPI'
-import { fetchArbeitnowJobs } from './arbeitnowAPI'
-import { fetchTheMuseJobs } from './theMuseAPI'
-import { fetchAdzunaJobs, isAdzunaConfigured } from './adzunaAPI'
-import { fetchRemotiveJobs } from './remotiveAPI'
-import { fetchJobicyJobs } from './jobicyAPI'
+import { fetchRemoteOkJobs } from './remoteOkAPI.js'
+import { fetchArbeitnowJobs } from './arbeitnowAPI.js'
+import { fetchTheMuseJobs } from './theMuseAPI.js'
+import { fetchAdzunaJobs, isAdzunaConfigured } from './adzunaAPI.js'
+import { fetchRemotiveJobs } from './remotiveAPI.js'
+import { fetchJobicyJobs } from './jobicyAPI.js'
+import { deduplicateJobs, matchesRegion } from './jobUtils.js'
 
 // Source configurations with tier requirements
 const JOB_SOURCES = {
@@ -32,7 +33,7 @@ const JOB_SOURCES = {
   arbeitnow: {
     name: 'Arbeitnow',
     fetcher: fetchArbeitnowJobs,
-    tier: 'pro',
+    tier: 'free',
     enabled: true,
   },
   themuse: {
@@ -71,6 +72,7 @@ export const getAvailableSources = (userTier = 'free') => {
  * @param {boolean} options.remote - Remote only
  * @param {boolean} options.visaSponsorship - Visa sponsorship only
  * @param {string} options.location - Location filter
+ * @param {string} options.region - Region filter ('worldwide', 'us', 'europe', 'asia', 'latam', 'all')
  * @param {number} options.limit - Max results per source
  */
 export const fetchAllJobs = async ({
@@ -80,6 +82,7 @@ export const fetchAllJobs = async ({
   remote = false,
   visaSponsorship = false,
   location = '',
+  region = 'worldwide',
   limit = 25,
 } = {}) => {
   const availableSources = getAvailableSources(userTier)
@@ -99,6 +102,8 @@ export const fetchAllJobs = async ({
         query,
         remote,
         visaSponsorship,
+        location,
+        region,
         limit,
       }
 
@@ -134,14 +139,17 @@ export const fetchAllJobs = async ({
     }
   })
 
+  // Deduplicate across sources
+  const dedupedJobs = deduplicateJobs(allJobs)
+
   // Sort by posted date (newest first)
-  allJobs.sort((a, b) => new Date(b.postedAt) - new Date(a.postedAt))
+  dedupedJobs.sort((a, b) => new Date(b.postedAt) - new Date(a.postedAt))
 
   return {
-    jobs: allJobs,
+    jobs: dedupedJobs,
     sources: successfulSources,
     errors,
-    total: allJobs.length,
+    total: dedupedJobs.length,
   }
 }
 
@@ -155,16 +163,24 @@ export const searchJobs = async ({
   page = 1,
   pageSize = 20,
 }) => {
+  const targetRegion = filters.region || 'worldwide'
+
   const result = await fetchAllJobs({
     query,
     userTier,
     remote: filters.remote,
     visaSponsorship: filters.visaSponsorship,
-    location: filters.location,
+    location: filters.location || '',
+    region: targetRegion,
     limit: 50, // Get more, then paginate
   })
 
   let jobs = result.jobs
+
+  // Ensure region compatibility across all aggregated sources
+  if (targetRegion && targetRegion !== 'all') {
+    jobs = jobs.filter(j => matchesRegion(j.candidateRequiredLocation || j.location, targetRegion))
+  }
 
   // Apply additional filters
   if (filters.salaryMin) {

@@ -203,6 +203,25 @@ function JobCard({ job, onSave, isSaved, isDark }) {
     return `${Math.floor(seconds / 86400)}d ago`
   }
 
+  const getRegionBadge = (loc = '') => {
+    const l = (loc || '').toLowerCase()
+    if (l.includes('worldwide') || l.includes('anywhere') || l === 'remote' || l.includes('worldwide remote')) {
+      return { text: '🌍 Worldwide', cls: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' }
+    }
+    if (l.includes('usa') || l.includes('united states') || l.includes('us only')) {
+      return { text: '🇺🇸 US Only', cls: 'bg-blue-500/20 text-blue-400 border border-blue-500/30' }
+    }
+    if (l.includes('europe') || l.includes('uk') || l.includes('germany') || l.includes('london')) {
+      return { text: '🇪🇺 Europe/UK', cls: 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30' }
+    }
+    if (l.includes('pakistan') || l.includes('asia') || l.includes('apac') || l.includes('india')) {
+      return { text: '🌏 Asia/APAC', cls: 'bg-teal-500/20 text-teal-400 border border-teal-500/30' }
+    }
+    return { text: `📍 ${loc || 'Regional'}`, cls: 'bg-gray-500/20 text-gray-300 border border-gray-500/30' }
+  }
+
+  const regionInfo = getRegionBadge(job.candidateRequiredLocation || job.location)
+
   return (
     <motion.div
       layout
@@ -240,6 +259,9 @@ function JobCard({ job, onSave, isSaved, isDark }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs mb-3">
+        <span className={`px-2 py-0.5 rounded text-xs font-medium ${regionInfo.cls}`}>
+          {regionInfo.text}
+        </span>
         <span className={`flex items-center gap-1 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
           {Icons.location} {job.location}
         </span>
@@ -334,6 +356,7 @@ function AIJobFinderPage() {
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState({
     workType: 'all',
+    region: 'worldwide', // 'worldwide' avoids 'Not available in your region' restrictions
     visaSponsorship: false,
     postedWithin: null,
     jobLimit: 20, // 10, 20, 30 jobs
@@ -405,6 +428,7 @@ function AIJobFinderPage() {
         filters: {
           ...filters,
           remote: filters.workType === 'remote',
+          region: filters.region || 'worldwide',
         },
         page: 1,
         pageSize: filters.jobLimit,
@@ -626,6 +650,37 @@ function AIJobFinderPage() {
                       }`}
                     >
                       {type.charAt(0).toUpperCase() + type.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Region & Geographic Scope */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className={`block text-sm font-medium ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                    Candidate Region & Eligibility
+                  </label>
+                  <span className="text-xs text-neon-cyan">Filters out geo-restricted jobs</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: 'worldwide', label: '🌍 Worldwide / Anywhere (Recommended)' },
+                    { id: 'asia', label: '🌏 Asia / Pakistan / APAC' },
+                    { id: 'us', label: '🇺🇸 United States (US Only)' },
+                    { id: 'europe', label: '🇪🇺 Europe & UK' },
+                    { id: 'all', label: '🌐 All Regions' },
+                  ].map(reg => (
+                    <button
+                      key={reg.id}
+                      onClick={() => setFilters({ ...filters, region: reg.id })}
+                      className={`px-3 py-2 rounded-lg text-xs font-medium transition-all ${
+                        (filters.region || 'worldwide') === reg.id
+                          ? 'bg-neon-cyan text-dark-900 font-semibold shadow-sm'
+                          : isDark ? 'bg-white/5 text-gray-300 hover:bg-white/10' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                    >
+                      {reg.label}
                     </button>
                   ))}
                 </div>
