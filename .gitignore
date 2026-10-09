@@ -11,6 +11,7 @@ build/
 .env.production
 .env.development
 .env*.local
+.env.staging
 
 # OS files
 .DS_Store

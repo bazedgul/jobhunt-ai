@@ -7,7 +7,7 @@ Yeh folder mein 6 feature specs hain. Agent ko **ek waqt mein sirf ek phase** do
 | File | Feature | Effort | Impact |
 |---|---|---|---|
 | `07-auto-follow-up-orchestrator.md` | Follow-up Orchestrator | Kam | Foran faida |
-| `02-application-win-probability-model.md` | Win-Probability (Stage 1 pehle) | Kam | Time bachata hai |
+| `02-application-fit-score-model.md` | Win-Probability (Stage 1 pehle) | Kam | Time bachata hai |
 | `10-visa-relocation-intelligence.md` | Visa / Relocation | Kam-Medium | Wrong jobs se bachata hai |
 | `01-hidden-job-market-engine.md` | Hidden Job Market | Zyada | Sab se bara differentiator |
 | `03-per-job-proof-page.md` | Proof Page | Medium | Outreach conversion |
