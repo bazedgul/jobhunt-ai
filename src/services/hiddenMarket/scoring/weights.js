@@ -4,6 +4,10 @@
  * Spec Reference: docs/01-hidden-job-market-engine.md (Phase 3)
  */
 
+// Scoring algorithm version, stored alongside every score + history row so
+// scores stay interpretable across formula changes (spec 4.3 D/E, Phase 3).
+export const MODEL_VERSION = 'hidden-market-score-v1'
+
 // Starter weights: how strongly each signal type implies near-term hiring.
 export const SIGNAL_WEIGHTS = {
   new_role_page: 0.5,
@@ -43,6 +47,7 @@ export const SIGNAL_LABELS = {
 }
 
 export default {
+  MODEL_VERSION,
   SIGNAL_WEIGHTS,
   DEFAULT_SIGNAL_WEIGHT,
   HALF_LIFE_DAYS,

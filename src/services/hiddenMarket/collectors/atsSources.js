@@ -228,6 +228,9 @@ export async function collect(company, config = {}) {
         evidence_url: job.url,
         dedupe_key: generateDedupeKey('new_role_page', company.id, ats.provider, title),
         detected_at: new Date().toISOString(),
+        source_type: 'ats',
+        source_published_at: null,
+        collector_metadata: { collector: 'ats', provider: ats.provider, official_listing: true },
       },
     })
   }

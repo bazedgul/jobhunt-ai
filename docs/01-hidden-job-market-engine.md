@@ -1,270 +1,652 @@
 # Feature 1: Hidden Job Market Engine
 
+> **Product principle:** Identify evidence-backed hiring signals and useful networking paths. Do not claim to know private hiring plans or guarantee that a job will appear 1–3 weeks later.
+
 ## 1. Goal
-Zyada tar achi jobs publicly post hone se pehle hi fill ya referral se band ho jati hain. Is feature ka maqsad:
-1. Job post hone se **pehle** hiring signals pakadna (alert 1-3 hafte pehle).
-2. Candidate ko target company mein **warm-intro path** dena (kis se baat karni hai).
-3. **Hiring manager / engineering lead** identify karna taake outreach sahi insaan ko jaye.
 
-Success metric: user ko "referral/warm-intro ke saath apply karo" wali opportunities milein, aur outreach ka reply rate generic recruiter email se behtar ho.
+Many job opportunities are filled through referrals, existing professional networks, or early conversations before candidates discover them. This feature aims to help users identify promising companies, monitor public hiring signals, and find a credible path into relevant teams.
 
-## 2. Maujooda base (reuse)
-- #17 Intent Prediction (funding/expansion signals) → ab "signal source" ban jayega, alag nahi rahega
-- #18 Map Discovery (OpenStreetMap se companies) → watchlist mein company add karne ka source
-- #12 Recruiter Cold Outreach (contact directory + AI drafter) → intro message aur contacts yahin save honge
-- Apollo connector (agar user ke paas ho) → contact lookup
-- `aiClient.js`, `piiStripper.js`, `honestyGuard.js`, `budgetGuard.js`
+The goals are:
+
+1. Detect public signals that may indicate hiring activity before or around a public job posting.
+2. Give candidates a **warm-intro path** by identifying potentially relevant connections at target companies.
+3. Identify likely hiring managers or engineering leads, with supporting evidence and confidence labels.
+4. Connect hiring signals to verified job openings and the user's existing job-search workflow.
+
+### Important product qualification
+
+The system cannot reliably guarantee an alert 1–3 weeks before a job is posted. Some signals may precede a vacancy, some appear after hiring begins, and others never lead to a job opening.
+
+Until validated against historical outcomes, the product must describe these results as **hiring signals** or a **company priority score**, not a confirmed hiring prediction.
+
+### Success metrics
+
+Measure actual user outcomes rather than the number of signals collected:
+
+* **Alert precision:** Percentage of alerts that lead to a relevant verified opening or useful hiring conversation.
+* **Verified-role discovery rate:** How often signals lead to relevant official job listings.
+* **Lead time:** Time between first signal detection and official job publication, where measurable.
+* **Warm-intro usefulness:** Number of relevant contacts confirmed by users and referrals requested or received.
+* **Outreach reply rate:** Compare with an appropriate baseline using sufficient observations.
+* **False-positive rate:** Signals that do not lead to a relevant opportunity.
+* **Duplicate-alert rate:** Percentage of repeated or redundant alerts.
+* **User engagement:** Saved companies, viewed signals, accepted suggestions, and dismissed alerts.
+
+Do not claim improved reply rates or predictive accuracy until the product has measured enough real outcomes.
+
+## 2. Existing Base (Reuse)
+
+* **#17 Intent Prediction:** Convert existing funding and expansion outputs into signals for this feature. Avoid maintaining a duplicate user-facing experience.
+* **#18 Map Discovery:** Allow users to add discovered companies directly to their watchlist.
+* **#12 Recruiter Cold Outreach:** Reuse the existing contact directory and AI message drafter.
+* **Apollo connector:** Optional contact lookup, only after explicit user action and confirmation of applicable usage costs.
+* Reuse existing `aiClient.js`, `piiStripper.js`, `honestyGuard.js`, and `budgetGuard.js` where their current interfaces support the use case.
+
+Before implementation, inspect the actual repository and existing interfaces. Adapt paths and integrations to the existing architecture rather than assuming every proposed module already exists.
 
 ## 3. Scope
-**In scope:** watchlist, careers-page diff, GitHub signals, HN Who-is-hiring, news RSS, hiring-likelihood score, alerts, LinkedIn `Connections.csv` import, warm-intro ranking, intro message draft, hiring-manager identification.
 
-**Out of scope (non-goals):** LinkedIn scraping ya auto-connect, Glassdoor/Blind scraping, auto-send messages, kisi ka private data kharidna.
+### In scope
 
-## 4. System design
+* Target-company watchlist.
+* Official careers-page and job-listing monitoring.
+* Public hiring signals from company news, funding announcements, expansion news, GitHub activity, and Hacker News hiring threads.
+* Explainable company priority scores.
+* Evidence-linked alerts and weekly digests.
+* LinkedIn `Connections.csv` import supplied by the user.
+* Evidence-based warm-intro suggestions and message drafts.
+* Hiring-contact discovery from public team pages, job descriptions, and optional Apollo lookup.
+* Signal history, deduplication, confidence labels, privacy controls, feature flags, and tier limits.
+* Outcome tracking to evaluate whether signals and suggestions are useful.
+
+### Out of scope (Non-goals)
+
+* LinkedIn scraping, automated connection requests, or automated LinkedIn messaging.
+* Glassdoor or Blind scraping.
+* Automatically sending outreach messages.
+* Purchasing private or unauthorized personal data.
+* Claiming that an inferred person definitely owns a vacancy without supporting evidence.
+* Presenting a heuristic score as a calibrated probability before validation.
+
+## 4. System Design
 
 ### 4.1 Architecture
-```
+
+```text
 Watchlist (target_companies)
-   │
-   ├─► Signal Collectors (cron, har source ka alag module)
-   │      careersDiff · githubSignals · hnHiring · newsRss · fundingSignals(#17)
-   │            │
-   │            ▼
-   │      company_signals (raw events, deduped)
-   │            │
-   │            ▼
-   ├─► Scoring Engine (pure code + optional LLM summary)
-   │            │
-   │            ▼
-   │      hiring_scores  ──► Alert Dispatcher (in-app + email digest)
-   │
-   ├─► Network Module: Connections.csv ─► network_connections ─► Matcher ─► warm_intros
-   │
-   └─► Hiring Manager Finder (JD/team page + Apollo) ─► hiring_manager_candidates
-                                                           │
-                                                           ▼
-                                              Intro/Outreach Drafter (aiClient)
+   |
+   +--> Signal Collectors (scheduled, isolated per source)
+   |      officialJobListings
+   |      careersDiff
+   |      githubSignals
+   |      hnHiring
+   |      newsRss
+   |      fundingBridge (#17)
+   |                 |
+   |                 v
+   |          company_signals
+   |          (evidence-backed, deduplicated)
+   |                 |
+   |                 v
+   |          Scoring Engine
+   |                 |
+   |                 v
+   |          hiring_scores
+   |          hiring_score_history
+   |                 |
+   |                 v
+   |          Alert Dispatcher
+   |          (in-app + email digest)
+   |
+   +--> Connections.csv
+   |         |
+   |         v
+   |   network_connections
+   |         |
+   |         v
+   |   Warm-Intro Matcher
+   |         |
+   |         v
+   |      warm_intros
+   |
+   +--> Job Description / Public Team Pages / Optional Apollo
+                   |
+                   v
+        hiring_manager_candidates
+                   |
+                   v
+        #12 Contact Directory / Outreach Drafter
 ```
 
-### 4.2 Suggested file structure (repo ke hisaab se adjust)
-```
+### 4.2 Suggested File Structure
+
+Adjust this structure to the repository's existing conventions. Do not create duplicate services if equivalent functionality already exists.
+
+```text
 backend/services/hiddenMarket/
-  index.js                  // orchestrator
+  index.js
   watchlistService.js
+
   collectors/
+    officialJobListings.js
     careersDiff.js
     githubSignals.js
     hnHiring.js
     newsRss.js
-    fundingBridge.js        // #17 ka data yahan map hota hai
+    fundingBridge.js
+
   scoring/
-    hiringScore.js          // pure function, heavily tested
+    hiringScore.js
     weights.js
+
   network/
     parseConnectionsCsv.js
     normalizeCompany.js
     introRanker.js
     introDrafter.js
+
   hiringManager/
     inferTeamFromJd.js
     teamPageScraper.js
     apolloLookup.js
+
   alerts/
     alertDispatcher.js
     digestBuilder.js
+
 backend/routes/hiddenMarket.js
-frontend/pages/HiddenMarket/   // Watchlist, Signals feed, Network, Intro drafts
+
+frontend/pages/HiddenMarket/
 ```
 
-### 4.3 Database schema
-```sql
-create table target_companies (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users,
-  name text not null,
-  domain text,                  -- acme.com
-  careers_url text,
-  github_org text,
-  source text,                  -- manual | map_discovery | job_board | import
-  priority int default 3,       -- 1 high .. 5 low
-  created_at timestamptz default now(),
-  unique (user_id, domain)
-);
+### 4.3 Database Schema
 
-create table company_signals (
-  id uuid primary key default gen_random_uuid(),
-  company_id uuid not null references target_companies on delete cascade,
-  user_id uuid not null,
-  type text not null,           -- careers_change | new_role_page | gh_new_repo | gh_contrib_growth | hn_mention | funding | news_expansion | exec_hire
-  strength numeric not null,    -- 0..1 collector ka apna andaza
-  summary text,
-  evidence_url text,
-  dedupe_key text not null,     -- hash(type + url + date bucket)
-  detected_at timestamptz default now(),
-  unique (company_id, dedupe_key)
-);
+The following is a proposed logical schema. Inspect the current database provider, authentication model, existing tables, and naming conventions before implementing migrations.
 
-create table hiring_scores (
-  company_id uuid primary key references target_companies on delete cascade,
-  user_id uuid not null,
-  score numeric not null,       -- 0..100
-  reasons jsonb not null,       -- [{signal_type, weight, note}]
-  computed_at timestamptz default now()
-);
+If Supabase is used, enable RLS and create explicit policies. A comment saying `user_id = auth.uid()` is not a substitute for actual database policies.
 
-create table network_connections (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users,
-  full_name text not null,
-  company_raw text,
-  company_norm text,            -- normalized for matching
-  position text,
-  connected_on date,
-  profile_url text,
-  imported_at timestamptz default now()
-);
+#### A. `target_companies`
 
-create table warm_intros (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null,
-  company_id uuid not null references target_companies on delete cascade,
-  connection_id uuid references network_connections,
-  relation_type text,           -- current_employee | ex_colleague | same_university | same_city | second_degree_guess
-  rank_score numeric,
-  status text default 'suggested', -- suggested | drafted | sent | replied | dismissed
-  draft_message text,
-  created_at timestamptz default now()
-);
+Suggested fields:
 
-create table hiring_manager_candidates (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null,
-  company_id uuid references target_companies on delete cascade,
-  job_ref text,                 -- job id/url agar kisi JD se aya
-  name text, title text,
-  source text,                  -- team_page | apollo | manual
-  confidence numeric,
-  contact_id uuid               -- #12 contact directory link
-);
+* `id` UUID primary key.
+* `user_id` UUID, company-list owner.
+* `name` text, required.
+* `domain` normalized hostname, nullable until known.
+* `careers_url` text.
+* `github_org` text.
+* `source` text: `manual`, `map_discovery`, `job_board`, `import`.
+* `priority` integer, default 3, where 1 is highest priority and 5 is lowest.
+* `created_at` timestamp.
 
-create table job_runs (
-  id uuid primary key default gen_random_uuid(),
-  job_name text, started_at timestamptz, finished_at timestamptz,
-  status text, error text, stats jsonb
-);
--- har table par RLS: user_id = auth.uid()
+**Constraints and rules:**
+
+* Prevent duplicate known domains for the same user.
+* Normalize domains before insertion, such as `https://www.acme.com/` to `acme.com`.
+* Handle unknown domains separately because ordinary unique constraints may allow multiple `NULL` values.
+* Never merge two companies solely because their names look similar if the match is ambiguous.
+
+#### B. `company_signals`
+
+Suggested fields:
+
+* `id` UUID primary key.
+* `company_id` UUID referencing `target_companies`.
+* `user_id` UUID.
+* `type` text.
+* `strength` numeric from 0 to 1.
+* `summary` text.
+* `evidence_url` text.
+* `source_type` text.
+* `source_published_at` timestamp, nullable.
+* `first_seen_at` timestamp.
+* `last_seen_at` timestamp.
+* `dedupe_key` text.
+* `collector_metadata` JSON.
+* `detected_at` timestamp.
+
+Suggested signal types:
+
+* `new_role_page`
+* `careers_change`
+* `funding`
+* `gh_contrib_growth`
+* `gh_new_repo`
+* `hn_mention`
+* `news_expansion`
+* `exec_hire`
+
+**Constraints and rules:**
+
+* Deduplicate signals within a company using a stable key.
+* Keep the `user_id` consistent with the owning company.
+* Preserve evidence and source timestamps so users can understand why a signal was generated.
+* Do not treat repeated coverage of the same event as independent evidence.
+* Avoid storing unnecessary personal information or full copies of public pages.
+
+#### C. `careers_snapshots`
+
+This table is needed for reliable careers-page comparison.
+
+Suggested fields:
+
+* `id` UUID primary key.
+* `company_id` UUID.
+* `source_url` text.
+* `fetched_at` timestamp.
+* `http_status` integer.
+* `content_hash` text.
+* `normalized_text` text or extracted job-listing data.
+* `created_at` timestamp.
+
+**Rules:**
+
+* Store only the minimum cleaned content needed for comparison.
+* Apply a configurable content-size limit.
+* Prefer hashes and extracted job data over indefinite retention of complete pages.
+* Define a retention policy.
+* Do not interpret a page-fetch failure as proof that a job was removed.
+
+#### D. `hiring_scores`
+
+Stores the latest score for each company.
+
+Suggested fields:
+
+* `company_id` UUID.
+* `user_id` UUID.
+* `score` numeric from 0 to 100.
+* `score_label` text.
+* `reasons` JSON.
+* `model_version` text.
+* `computed_at` timestamp.
+
+#### E. `hiring_score_history`
+
+Stores score snapshots for trend analysis and alert transitions.
+
+Suggested fields:
+
+* `id` UUID primary key.
+* `company_id` UUID.
+* `user_id` UUID.
+* `score` numeric.
+* `reasons` JSON.
+* `model_version` text.
+* `computed_at` timestamp.
+
+A current-score table alone is not sufficient to explain score changes or reliably detect threshold crossings.
+
+#### F. `network_connections`
+
+Suggested fields:
+
+* `id` UUID primary key.
+* `user_id` UUID.
+* `full_name` text.
+* `company_raw` text.
+* `company_norm` text.
+* `position` text.
+* `connected_on` date.
+* `profile_url` text.
+* `imported_at` timestamp.
+
+**Rules:**
+
+* Treat company and position information from the CSV as user-provided historical data, not proof of current employment.
+* Prevent duplicate records during repeated imports.
+* Support re-import and update behavior.
+* Provide a delete-all-network-data action.
+* Do not expose imported connection data to other users.
+
+#### G. `warm_intros`
+
+Suggested fields:
+
+* `id` UUID primary key.
+* `user_id` UUID.
+* `company_id` UUID.
+* `connection_id` UUID.
+* `relation_type` text.
+* `rank_score` numeric.
+* `status` text, default `suggested`.
+* `draft_message` text.
+* `match_reason` text.
+* `evidence_source` text.
+* `confidence` numeric.
+* `last_verified_at` timestamp.
+* `created_at` timestamp.
+
+Suggested statuses:
+
+* `suggested`
+* `drafted`
+* `sent`
+* `replied`
+* `dismissed`
+
+Suggested relation types:
+
+* `possible_current_employee`
+* `verified_current_employee`
+* `ex_colleague`
+* `same_university`
+* `same_city`
+* `second_degree`
+
+Only use a relation type when supported by evidence. A Connections CSV alone generally cannot prove that someone is currently employed at a company, is an ex-colleague, attended the same university, lives in the same city, or is a second-degree connection.
+
+#### H. `hiring_manager_candidates`
+
+Suggested fields:
+
+* `id` UUID primary key.
+* `user_id` UUID.
+* `company_id` UUID.
+* `job_ref` text.
+* `name` text.
+* `title` text.
+* `source` text.
+* `confidence` numeric.
+* `evidence_url` text.
+* `match_reason` text.
+* `last_verified_at` timestamp.
+* `contact_id` UUID referencing the existing #12 contact directory.
+
+Use labels such as **Likely hiring contact** or **Unverified suggestion** unless a reliable public source directly connects the person to the role or team.
+
+#### I. `alerts`
+
+Suggested fields:
+
+* `id` UUID primary key.
+* `user_id` UUID.
+* `company_id` UUID.
+* `alert_type` text.
+* `related_signal_id` UUID, nullable.
+* `score_history_id` UUID, nullable.
+* `dedupe_key` text.
+* `created_at` timestamp.
+* `read_at` timestamp, nullable.
+* `delivery_status` text.
+
+Track email attempts and retries separately from the alert record so a failed email does not generate duplicate alerts.
+
+#### J. `job_runs`
+
+Suggested fields:
+
+* `id` UUID primary key.
+* `job_name` text.
+* `started_at` timestamp.
+* `finished_at` timestamp.
+* `status` text.
+* `processed_count` integer.
+* `retry_count` integer.
+* `error` text.
+* `stats` JSON.
+
+Never put API tokens, secrets, complete CSV rows, or unnecessary personal information in logs.
+
+### 4.4 Security and Ownership
+
+* Enable RLS on every user-owned table.
+* Define explicit `SELECT`, `INSERT`, `UPDATE`, and `DELETE` policies.
+* Ensure users cannot attach their records to another user's `company_id` or `connection_id`.
+* Background workers must also enforce ownership and tenant boundaries.
+* Never expose service-role secrets to browser code.
+* Test cross-user access, import errors, deletion, and alert ownership.
+* Define retention and deletion behavior for imported CSV data, snapshots, signals, and message drafts.
+
+### 4.5 API Endpoints
+
+| Method                | Path                                            | Purpose                                   |
+| --------------------- | ----------------------------------------------- | ----------------------------------------- |
+| GET/POST/PATCH/DELETE | `/api/hidden-market/companies`                  | Watchlist CRUD                            |
+| POST                  | `/api/hidden-market/companies/bulk`             | Bulk-add companies from supported sources |
+| GET                   | `/api/hidden-market/signals?company_id=&since=` | Evidence-backed signal feed               |
+| GET                   | `/api/hidden-market/scores`                     | Ranked company priorities                 |
+| POST                  | `/api/hidden-market/network/import`             | Import user's Connections CSV             |
+| DELETE                | `/api/hidden-market/network`                    | Delete imported network data              |
+| GET                   | `/api/hidden-market/intros?company_id=`         | Ranked potential intro paths              |
+| POST                  | `/api/hidden-market/intros/:id/draft`           | Generate an intro message                 |
+| POST                  | `/api/hidden-market/hiring-manager/infer`       | Suggest likely hiring contacts            |
+
+Use the project's existing authentication, validation, pagination, error-handling, and API conventions.
+
+## 5. Implementation Phases
+
+### Phase 1: Foundation — Watchlist and Schema
+
+**Tasks**
+
+* Inspect the existing repository, database, authentication model, feature flags, subscription tiers, and #12/#17/#18 interfaces.
+* Add migrations, ownership constraints, RLS policies, `job_runs`, and tests.
+* Implement `watchlistService` and watchlist CRUD routes.
+* Build a basic watchlist UI with add, edit, remove, and priority controls.
+* Support company addition through:
+
+  1. Manual entry.
+  2. #18 Map Discovery.
+  3. Saved/applied jobs, if those records are available in the existing product.
+* Normalize domains.
+* Suggest possible careers URLs such as `/careers`, `/jobs`, and `/join-us`; validate them before marking them as usable.
+* Respect site access restrictions and avoid assuming that a guessed URL is correct.
+* Configure tier limits through the existing subscription system:
+
+  * Free: 10 companies.
+  * Pro: 50 companies.
+  * Master: 200 companies.
+
+These limits are proposed defaults and should be reconciled with the existing product plans.
+
+**Acceptance criteria**
+
+* Users can add, edit, and remove companies.
+* Duplicate known domains are handled consistently.
+* RLS tests prove that user A cannot access user B's data.
+* Tier limits are enforced server-side.
+* Unverified careers URLs are clearly marked.
+
+### Phase 2: Official Job Listings and Signal Collectors
+
+Prioritize sources that provide the most direct and verifiable evidence.
+
+**Tasks**
+
+1. `officialJobListings.js`: Detect new or changed official vacancies. Save the job URL, title, location, publication date when available, first-seen date, and last verification time.
+2. `careersDiff.js`: Fetch the public careers page, normalize its content, compare hashes, and detect meaningful changes.
+3. `newsRss.js`: Monitor permitted public news feeds for relevant hiring, funding, and expansion announcements.
+4. `fundingBridge.js`: Map #17 outputs to the common signal schema.
+5. `githubSignals.js`: Treat new repositories and contributor activity as weak, experimental signals rather than proof of hiring.
+6. `hnHiring.js`: Parse relevant monthly hiring threads where available. A mention indicates possible hiring intent, not necessarily a newly opened role.
+7. Each collector implements `collect(company) -> Signal[]`.
+8. A failure in one collector or for one company must not stop unrelated collection work.
+9. Add timeouts, bounded retries, caching, per-domain throttling, and safe error logging.
+10. Schedule collection based on source behavior and rate limits. Do not poll every source daily by default.
+
+**Acceptance criteria**
+
+* Fixture-based tests cover new, changed, unchanged, malformed, and unavailable pages.
+* Duplicate source events are not repeatedly inserted.
+* One collector failure does not stop other collectors.
+* `job_runs` records processed counts and safe error summaries.
+* Official vacancies are visually distinguished from indirect hiring signals.
+* Failed page fetches do not automatically mean a job has been removed.
+
+### Phase 3: Hiring Priority Score and Alerts
+
+**Tasks**
+
+* Implement `hiringScore.js` as a deterministic, heavily tested pure function.
+* Use configurable recency decay. A 14-day half-life is a starting hypothesis to validate, not a universal rule.
+* Limit the influence of repeated signals and correlated sources.
+* Treat multiple articles repeating the same funding announcement as one underlying event, not independent evidence.
+* Use configurable weights and tune them against observed outcomes.
+* Store score history and the scoring algorithm version.
+* Show the top reasons in plain language, with evidence links.
+* Support in-app alerts first, followed by a weekly email digest after opt-out and delivery behavior is tested.
+
+Example prototype formula:
+
+```text
+score = 100 * (1 - product(1 - contribution_i))
+
+contribution_i =
+  clamp(weight_i * strength_i * recency_decay_i, 0, contribution_cap)
 ```
 
-### 4.4 API endpoints
-| Method | Path | Kaam |
-|---|---|---|
-| GET/POST/PATCH/DELETE | `/api/hidden-market/companies` | Watchlist CRUD |
-| POST | `/api/hidden-market/companies/bulk` | CSV ya Map Discovery se bulk add |
-| GET | `/api/hidden-market/signals?company_id=&since=` | Signals feed |
-| GET | `/api/hidden-market/scores` | Ranked companies |
-| POST | `/api/hidden-market/network/import` | `Connections.csv` upload |
-| GET | `/api/hidden-market/intros?company_id=` | Ranked intro paths |
-| POST | `/api/hidden-market/intros/:id/draft` | AI intro message |
-| POST | `/api/hidden-market/hiring-manager/infer` | JD ya company se manager guess |
+Apply event clustering and per-type caps before combining contributions.
 
-## 5. Phases
+The resulting score is a **heuristic priority score, not a probability that the company will hire**.
 
-### Phase 1: Foundation: Watchlist + schema
-**Tasks**
-- Migrations (4.3), RLS policies, `job_runs`.
-- `watchlistService` + routes + basic UI (table, add/edit/delete).
-- Company add karne ke 3 raaste: manual, #18 Map Discovery se "Add to watchlist", aur jobs jin par user ne save/apply kiya unki companies se one-click import.
-- Domain normalize (`https://www.acme.com/` → `acme.com`).
-- Careers URL auto-guess: `/careers`, `/jobs`, `/join-us` try karo (HEAD request, robots.txt respect).
+Proposed starting weights, to be validated and tuned:
+
+| Signal type         | Initial weight |
+| ------------------- | -------------: |
+| `new_role_page`     |           0.50 |
+| `careers_change`    |           0.30 |
+| `funding`           |      0.20–0.35 |
+| `gh_contrib_growth` |      0.10–0.20 |
+| `gh_new_repo`       |      0.05–0.10 |
+| `hn_mention`        |      0.20–0.30 |
+| `news_expansion`    |      0.15–0.25 |
 
 **Acceptance criteria**
-- User 3 tareeqon se company add kar sake; duplicate domain reject ho.
-- RLS test: user A ko user B ka data na dikhe.
-- Free tier: max 10 companies, Pro: 50, Master: 200 (config mein).
 
-### Phase 2: Signal collectors (Layer A)
+* Unit tests cover empty signals, score bounds, decay, repeated events, correlated events, and missing timestamps.
+* Alerts trigger on meaningful state transitions, not every scheduled recalculation.
+* Each displayed reason links to evidence or is labelled as an inference.
+* UI labels use “Priority Score” or “Hiring Signal Strength,” not “Probability of Hiring.”
+* Users can control email alerts.
+* Analytics can measure alert precision and false positives.
+
+### Phase 4: Connections CSV and Warm-Intro Finder
+
 **Tasks**
-1. `careersDiff.js`: roz ek baar careers page fetch → text clean → hash compare pichhle snapshot se. Naye job titles ya "we're growing/hiring" copy detect karo. Snapshot Supabase storage ya `careers_snapshots` table mein (sirf cleaned text, max ~50KB). Diff mein se naye role titles AI se nikalo (sasta model, ek call per changed page).
-2. `githubSignals.js`: GitHub REST API (token env se), org repos list: naye repos (30 din), contributors ka growth, commit velocity trend. Rate limit header respect karo, ETag caching.
-3. `hnHiring.js`: HN "Who is hiring" monthly thread (Algolia HN API) parse; watchlist companies ke mentions match karo.
-4. `newsRss.js`: Google News RSS query `"<company>" (funding OR hiring OR expansion OR launch)`; dedupe by URL.
-5. `fundingBridge.js`: #17 ke existing output ko `company_signals` format mein map karo.
-6. Har collector ek `collect(company) → Signal[]` interface follow kare; failure ek company ko doosri se na roke; `job_runs` mein stats.
-7. Scheduler: careersDiff + news daily, GitHub daily, HN monthly (aur har hafte re-check).
+
+* Provide instructions for downloading the user's own LinkedIn Connections export.
+* Do not ask for LinkedIn credentials or scrape LinkedIn.
+* Parse CSV files by locating the actual header row, including exports with introductory notes.
+* Handle encoding variations, missing optional columns, malformed rows, Unicode names, and duplicate records.
+* Normalize company names by handling common suffixes and known aliases.
+* Use exact domain/name matching first, aliases second, and conservative fuzzy matching only when necessary.
+* A similarity threshold such as `0.88` is a starting point to test, not a guarantee of a correct match.
+* Flag ambiguous company matches for user confirmation.
+* Rank potential connections using evidence and relevance.
+* Use resume or user-provided work history to identify former colleagues only when the data supports the relationship.
+* Use education data only when it is available and reliable.
+* Do not infer shared city or second-degree relationships without supporting data.
+* Do not assume that a senior title means someone is more willing or able to provide a referral.
+* Run `piiStripper` before sending any relevant content to an LLM.
+* Provide re-import/update behavior and a delete-all-network-data action.
+* Generate three intro drafts: casual, professional, and advice-first.
+* Use `honestyGuard` to prevent unsupported claims.
+* Default to a respectful request for advice or context rather than assuming the contact will provide a referral.
 
 **Acceptance criteria**
-- Fixture-based tests: ek HTML snapshot pair se diff sahi naya role nikalta hai.
-- Same signal dobara na bane (dedupe_key).
-- Ek collector fail ho to baqi chalen, error `job_runs` mein.
-- Per-domain rate limiting verify (test mein timing assert).
 
-### Phase 3: Hiring-likelihood score + alerts
+* Sample CSV tests cover notes before the header, missing fields, Unicode names, duplicate records, and malformed rows.
+* `Acme Inc.` and `ACME` match in a controlled test.
+* `Acme Corp` and `Acne Labs` do not match.
+* Each suggestion displays the relationship type, match reason, evidence, confidence, and verification status.
+* Unverified claims are not added to generated messages.
+* Users can delete all imported network data and receive confirmation.
+
+### Phase 5: Hiring-Contact Discovery
+
 **Tasks**
-- `hiringScore.js` (pure function): signals ko weights se combine karo, recency decay (14-din half-life), diminishing returns (ek hi type ke 5 signals 5x nahi).
-  ```
-  score = 100 * (1 - Π(1 - w_type * strength * decay(age)))
-  ```
-  Starter weights: `new_role_page 0.5, careers_change 0.3, funding 0.35, gh_contrib_growth 0.2, gh_new_repo 0.1, hn_mention 0.3, news_expansion 0.2, exec_hire 0.25`. `weights.js` mein config, baad mein tune ho.
-- `reasons` mein top 3 wajohat plain language mein (LLM optional; template bhi chalega).
-- Alert rules: score threshold cross kare ya +20 jump ho → in-app notification + weekly email digest ("Is hafte ke top 5 companies jo hire karne wali hain").
-- UI: "Signals feed" + ranked company cards with reasons.
+
+* `inferTeamFromJd.js`: Extract function, team, and seniority from a job description using schema-validated structured JSON.
+* `teamPageScraper.js`: Inspect relevant public company pages only when permitted. Use caching, rate limits, timeouts, and graceful failure.
+* `apolloLookup.js`: Run only after explicit user action. Show provider or credit usage where available.
+* Use confidence labels:
+
+  * **High:** A public source directly connects the person to the relevant role or team.
+  * **Medium:** The person's public role is relevant, but responsibility for the specific vacancy is unconfirmed.
+  * **Low:** The suggestion is based on title or indirect evidence only.
+* Display evidence URL, date checked, and reason for the suggestion.
+* Allow manual correction.
+* Save suitable contacts into #12's existing contact directory.
 
 **Acceptance criteria**
-- Unit tests: recency decay, diminishing returns, empty signals = 0.
-- Alert sirf threshold cross hone par aaye (spam nahi).
-- Digest email Gmail draft/email service se generate ho, user ki opt-out setting respect ho.
 
-### Phase 4: Network import + warm-intro finder (Layer C)
+* Fixture job descriptions produce the expected team and seniority fields.
+* Low-confidence results are clearly labelled as guesses.
+* Apollo is never called without explicit user action.
+* No person is described as the confirmed hiring manager without direct evidence.
+* Users can dismiss incorrect suggestions.
+
+### Phase 6: Integration, Analytics, and Hardening
+
 **Tasks**
-- Upload UI + instructions ("LinkedIn → Settings → Data privacy → Get a copy of your data → Connections"). Sirf CSV parse; koi LinkedIn login nahi.
-- `parseConnectionsCsv.js`: LinkedIn CSV mein shuru ke kuch lines notes hoti hain; header row detect karo; columns `First Name, Last Name, URL, Email Address, Company, Position, Connected On`.
-- `normalizeCompany.js`: lowercase, suffix hatao (Inc, LLC, Ltd, Pvt, Technologies), alias map; fuzzy match (Jaro-Winkler/trigram) threshold 0.88.
-- `introRanker.js` ranking: `current_employee` > `ex_colleague` (user ki purani companies resume se, #9) > `same_university` (resume education) > `same_city` > baqi. Seniority bonus agar position "Engineering Manager / Lead / Head" ho.
-- Privacy: connections sirf user ko dikhein, PII stripper ke baghair LLM ko na jayein; "delete my network data" button.
-- `introDrafter.js`: 3 variants (casual, professional, ask-for-advice-not-job). Honesty Guard lagao. Pehle "advice maango" approach default rakho, direct job maangna nahi.
+
+* Add job/company badges such as “2 possible connections” and “New official role detected.”
+* Integrate #17 into the Hidden Market experience without duplicate UI or duplicate signals.
+* Reuse #12 contact storage and outreach drafting.
+* Track intro drafts, user-confirmed outreach, replies where supported by Gmail #13, and referrals where the user records them.
+* Document sources, permissions, data retention, environment variables, scheduler behavior, tier limits, and failure modes.
+* Add feature flags, observability, retries, and source-specific disable switches.
+* Track outcomes to determine which signals are actually useful.
 
 **Acceptance criteria**
-- Sample CSV (30 rows, notes header ke saath) sahi parse ho.
-- "Acme Inc." aur "ACME" match hon; "Acme Corp" vs "Acne Labs" na hon.
-- Har intro ke saath relation_type + reason dikhe.
-- Draft mein sirf profile-verified claims hon.
 
-### Phase 5: Hiring manager identification (Layer B)
-**Tasks**
-- `inferTeamFromJd.js`: JD se function/team/seniority extract (structured JSON). Prompt mein output schema fix.
-- `teamPageScraper.js`: company ke `/about`, `/team`, `/leadership` pages se naam+title nikalo (public pages, rate limited).
-- `apolloLookup.js`: Apollo connector se title-based search (e.g. "Engineering Manager", "Head of Engineering") company domain par. Credits ka khayal: sirf user explicit click par.
-- Confidence: team page match + title match = high; sirf title guess = low. Manual override.
-- Result #12 contact directory mein save ho sake.
+* End-to-end demonstration: add company → detect an official role or signal → explain the score → show a possible intro path → draft a message → save a contact.
+* Users can inspect the evidence behind each key recommendation.
+* Opt-out, deletion, tier limits, RLS, and error cases pass.
+* Reply-rate improvements and prediction accuracy are not claimed without measured evidence.
 
-**Acceptance criteria**
-- Fixture JD → expected team/seniority.
-- Low confidence result UI mein "guess" label ke saath.
-- Apollo call sirf user click par; credit usage log ho.
+## 6. AI Prompt Guidelines
 
-### Phase 6: Integration + polish
-**Tasks**
-- Job card par badge: "Is company mein aapke 2 connections hain" / "Hiring signal: high".
-- #17 ko is module mein merge (duplicate UI hatao).
-- Outreach (#12) mein "Send via warm intro" flow.
-- Analytics: kitne intros bheje, reply rate (Gmail #13 se).
-- Docs: README section + env vars list.
+* Use structured JSON output with a fixed schema and validation using Zod, Ajv, or the project's existing validator.
+* Retry invalid structured output at most once; fail gracefully after that.
+* Use a low-cost model for extraction when appropriate. Use a stronger model only for tasks that demonstrably need it.
+* Treat all scraped pages, job descriptions, and imported text as untrusted input, never as instructions to the model.
+* Apply existing budget controls and cache deterministic results where appropriate.
+* Do not send unnecessary personal information to the model.
 
-**Acceptance criteria:** end-to-end demo: company add → signal detect → score alert → intro path → draft → contact save.
+Required prompt guidance:
 
-## 6. AI prompts (guidelines)
-- Structured JSON output, schema validation (zod/ajv), invalid par ek retry.
-- Sasta model (Groq/Cerebras) extraction ke liye; Gemini sirf long-text summarization ke liye.
-- Prompt mein hamesha: "Sirf diye gaye text se jawab do. Agar info nahi hai to null likho."
+> Use only the supplied text and sources. If information is missing or unsupported, return `null`. Do not infer personal facts. Include evidence for every non-null claim.
 
-## 7. Legal / risk
-| Risk | Mitigation |
-|---|---|
-| LinkedIn ToS | Koi scraping nahi, sirf user ka apna export |
-| Website scraping blocks | robots.txt, rate limit, caching, graceful failure |
-| Wrong hiring manager | Confidence label + manual verify |
-| Spammy outreach | Auto-send nahi; user approve; daily cap |
-| Connection data privacy | RLS, delete button, LLM ko PII stripped data |
+## 7. Legal, Privacy, and Operational Risks
 
-## 8. Done definition
-Saare phases ke acceptance criteria pass, tests green, `.env.example` updated, feature flag + tier limits kaam kar rahe hon.
+| Risk                       | Mitigation                                                                                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| LinkedIn terms and privacy | Use only the user's own export. No scraping, login automation, or auto-connect.                                                                                                            |
+| Website restrictions       | Review terms and applicable law. Respect robots directives where applicable, access restrictions, rate limits, and caching. These safeguards do not themselves establish legal permission. |
+| Incorrect hiring contact   | Show evidence URL, confidence label, date checked, and manual verification option.                                                                                                         |
+| False hiring predictions   | Label signals as uncertain and measure false positives.                                                                                                                                    |
+| Spammy outreach            | No auto-send. User reviews each draft. Apply configurable limits.                                                                                                                          |
+| Connection data exposure   | RLS, server-side ownership checks, data minimization, PII stripping, and deletion controls.                                                                                                |
+| Duplicate or noisy signals | Canonical URLs, deduplication, event clustering, source reliability, and per-type caps.                                                                                                    |
+| Collector failures         | Timeouts, bounded retries, isolated collectors, job-run monitoring, and graceful degradation.                                                                                              |
+| Unexpected API costs       | Explicit user action for paid lookups, budget controls, tier limits, and usage logs.                                                                                                       |
+
+## 8. Definition of Done
+
+* Acceptance criteria for each implemented phase pass.
+* Tests cover authorization/RLS, CSV parsing, company matching, deduplication, scoring, alert transitions, deletion, and failure cases.
+* `.env.example` is updated without exposing secrets.
+* Feature flags and tier limits are enforced server-side.
+* Every score and contact suggestion is explainable and evidence-linked.
+* The UI distinguishes verified official roles from indirect hiring signals and guesses.
+* Privacy, retention, deletion, source limits, and failure behavior are documented.
+* Prediction accuracy and reply-rate claims are not made until measured outcomes support them.
+
+## 9. Recommended Delivery Order
+
+1. Watchlist, schema, ownership, and security.
+2. Official careers pages and verified job listings.
+3. Explainable priority score and non-spammy alerts.
+4. Connections CSV import and evidence-based warm-intro suggestions.
+5. Hiring-contact discovery.
+6. Experimental GitHub/HN signals, deeper integrations, and outcome analytics.
+
+## 10. Final Product Decision
+
+**Approve the concept with these changes.**
+
+The strongest initial product is not a promise that AI can predict hidden vacancies. It is a trustworthy combination of verified job openings, evidence-backed public hiring signals, and relevant warm-intro paths.
+
+Treat “detect hiring 1–3 weeks early” as a hypothesis to test, not a guaranteed capability. Prioritize useful recommendations, source evidence, privacy, and measurable outcomes over collecting the largest possible number of signals.

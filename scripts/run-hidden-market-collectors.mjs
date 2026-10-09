@@ -25,6 +25,13 @@ import * as atsSources from '../src/services/hiddenMarket/collectors/atsSources.
 import { pruneOldSnapshots } from '../src/services/hiddenMarket/snapshotRetention.js'
 import { computeHiringScore } from '../src/services/hiddenMarket/scoring/hiringScore.js'
 import { evaluateAlert } from '../src/services/hiddenMarket/scoring/alertRules.js'
+import { MODEL_VERSION } from '../src/services/hiddenMarket/scoring/weights.js'
+import {
+  buildSignalRow,
+  buildScoreHistoryRow,
+  latestHistoryScore,
+  dedupeKeysOf,
+} from '../src/services/hiddenMarket/scoring/runHelpers.js'
 
 // 1. Environment & Secrets Check
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -70,17 +77,34 @@ async function getTodayAiUsage() {
  * Every read/write is explicitly user_id scoped. Never throws for a missing
  * optional table (alerts/settings) so scoring is never blocked.
  * @param {Object} company
- * @returns {Promise<{ score: number, reasons: Array, alertCreated: boolean }|null>}
+ * @returns {Promise<{ score: number, reasons: Array, alertCreated: boolean, historyWritten: boolean }|null>}
  */
 async function computeAndStoreScore(company) {
-  // 1. Previous score for this company (user scoped)
-  const { data: prevRow } = await supabase
-    .from('hiring_scores')
-    .select('score')
-    .eq('company_id', company.id)
-    .eq('user_id', company.user_id)
-    .maybeSingle()
-  const previousScore = prevRow?.score ?? null
+  // 1. Previous score derived from score history (spec Phase 3), falling back
+  //    to the current score row when no history exists yet.
+  let previousScore = null
+  try {
+    const { data: historyRows } = await supabase
+      .from('hiring_score_history')
+      .select('score, computed_at')
+      .eq('company_id', company.id)
+      .eq('user_id', company.user_id)
+      .order('computed_at', { ascending: false })
+      .limit(50)
+    previousScore = latestHistoryScore(historyRows)
+  } catch {
+    // History table may not exist yet; fall through to the score row.
+  }
+
+  if (previousScore === null) {
+    const { data: prevRow } = await supabase
+      .from('hiring_scores')
+      .select('score')
+      .eq('company_id', company.id)
+      .eq('user_id', company.user_id)
+      .maybeSingle()
+    previousScore = prevRow?.score ?? null
+  }
 
   // 2. All persisted signals for this company (user scoped) - decay needs history
   const { data: signals, error: sigErr } = await supabase
@@ -92,6 +116,8 @@ async function computeAndStoreScore(company) {
   if (sigErr) throw new Error(sigErr.message)
 
   const { score, reasons } = computeHiringScore(signals || [])
+  const computedAt = new Date()
+  const computedIso = computedAt.toISOString()
 
   // 3. Upsert the score (company_id is the primary key)
   const { error: upsertErr } = await supabase
@@ -102,12 +128,26 @@ async function computeAndStoreScore(company) {
         user_id: company.user_id,
         score,
         reasons,
-        computed_at: new Date().toISOString(),
+        model_version: MODEL_VERSION,
+        computed_at: computedIso,
       },
       { onConflict: 'company_id' }
     )
 
   if (upsertErr) throw new Error(upsertErr.message)
+
+  // 3b. Append an immutable score-history snapshot (spec 4.3 E). Never fatal:
+  //     scoring must keep working if the history table is unavailable.
+  let historyWritten = false
+  try {
+    const { error: historyErr } = await supabase
+      .from('hiring_score_history')
+      .insert(buildScoreHistoryRow(company, { score, reasons }, computedAt))
+    historyWritten = !historyErr
+    if (historyErr) console.error(`  - Score history insert failed for ${company.name}:`, historyErr.message)
+  } catch (historyErr) {
+    console.error(`  - Score history insert failed for ${company.name}:`, historyErr.message)
+  }
 
   // 4. Alert decision, honoring the user's opt-out setting
   let alertsEnabled = true
@@ -172,7 +212,7 @@ async function computeAndStoreScore(company) {
     }
   }
 
-  return { score, reasons, alertCreated }
+  return { score, reasons, alertCreated, historyWritten }
 }
 
 export async function runCollectors() {
@@ -201,6 +241,7 @@ export async function runCollectors() {
     ats_roles_found: 0,
     ats_baselines_created: 0,
     scores_computed: 0,
+    history_rows: 0,
     alerts_created: 0,
     ai_calls_used: 0,
     skipped_ai: false,
@@ -413,16 +454,10 @@ export async function runCollectors() {
 
         // 5. Persist collected signals (user_id scoped, deduplication guaranteed)
         if (companySignals.length > 0) {
-          const rowsToInsert = companySignals.map(sig => ({
-            company_id: company.id,
-            user_id: company.user_id, // Explicit user scoping
-            type: sig.type,
-            strength: sig.strength,
-            summary: sig.summary,
-            evidence_url: sig.evidence_url,
-            dedupe_key: sig.dedupe_key,
-            detected_at: sig.detected_at,
-          }))
+          const nowIso = new Date().toISOString()
+          const rowsToInsert = companySignals.map(sig =>
+            buildSignalRow(company, sig, nowIso)
+          )
 
           const { data: inserted, error: insertErr } = await supabase
             .from('company_signals')
@@ -432,9 +467,28 @@ export async function runCollectors() {
             })
             .select('id')
 
-          if (!insertErr && inserted) {
-            stats.signals_created += inserted.length
-            console.log(`  ✓ Inserted ${inserted.length} new signals for ${company.name}`)
+          if (insertErr) {
+            console.error(`  - Signal insert failed for ${company.name}:`, insertErr.message)
+            stats.errors.push({ company: company.name, collector: 'signals', error: insertErr.message })
+          } else {
+            stats.signals_created += inserted?.length || 0
+            console.log(`  ✓ Inserted ${inserted?.length || 0} new signals for ${company.name}`)
+          }
+
+          // Touch last_seen_at for every dedupe key observed this run so the
+          // provenance column reflects re-observation, not just first insert.
+          const keys = dedupeKeysOf(rowsToInsert)
+          if (keys.length > 0) {
+            try {
+              await supabase
+                .from('company_signals')
+                .update({ last_seen_at: nowIso })
+                .eq('company_id', company.id)
+                .eq('user_id', company.user_id)
+                .in('dedupe_key', keys)
+            } catch (touchErr) {
+              console.error(`  - last_seen_at touch failed for ${company.name}:`, touchErr.message)
+            }
           }
         } else {
           console.log(`  - 0 new signals for ${company.name}`)
@@ -445,6 +499,7 @@ export async function runCollectors() {
           const scoreResult = await computeAndStoreScore(company)
           if (scoreResult) {
             stats.scores_computed++
+            if (scoreResult.historyWritten) stats.history_rows++
             if (scoreResult.alertCreated) stats.alerts_created++
             console.log(`  ★ Hiring score for ${company.name}: ${scoreResult.score}/100${scoreResult.alertCreated ? ' (alert sent)' : ''}`)
           }
@@ -471,6 +526,7 @@ export async function runCollectors() {
     console.log(`  • Snapshots Updated: ${stats.snapshots_updated}`)
     console.log(`  • ATS Boards Found:  ${stats.ats_boards_detected} (${stats.ats_roles_found} new roles, ${stats.ats_baselines_created} baselines)`)
     console.log(`  • Scores Computed:   ${stats.scores_computed}`)
+    console.log(`  • History Snapshots: ${stats.history_rows}`)
     console.log(`  • Alerts Created:    ${stats.alerts_created}`)
     console.log(`  • AI Calls Used:     ${stats.ai_calls_used}`)
     console.log(`  • Errors:            ${stats.errors.length}`)

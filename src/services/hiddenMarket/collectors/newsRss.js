@@ -69,13 +69,20 @@ export async function collect(company, config = {}) {
       strength = 0.70
     }
 
+    const publishedAt = item.pubDate && !Number.isNaN(new Date(item.pubDate).getTime())
+      ? new Date(item.pubDate).toISOString()
+      : null
+
     signals.push({
       type: signalType,
       strength,
       summary: item.title,
       evidence_url: item.link || url,
       dedupe_key: generateDedupeKey(signalType, company.id, item.link || item.title),
-      detected_at: item.pubDate ? new Date(item.pubDate).toISOString() : new Date().toISOString(),
+      detected_at: publishedAt || new Date().toISOString(),
+      source_type: 'news_rss',
+      source_published_at: publishedAt,
+      collector_metadata: { collector: 'news_rss', feed: 'google_news_rss' },
     })
   }
 
