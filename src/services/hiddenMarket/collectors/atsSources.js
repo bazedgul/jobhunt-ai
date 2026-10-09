@@ -7,6 +7,8 @@
  *  - Only public, documented JSON endpoints. No login, no scraping outside them.
  *  - Respects robots.txt for the API host (graceful allow when unreachable).
  *  - Per-domain rate limiting (>= 2000ms).
+ *  - First scan per company = baseline (zero signals); only genuinely new
+ *    roles emit `new_role_page` signals on subsequent scans.
  *  - Emits `new_role_page` signals using the same generateDedupeKey scheme.
  *
  * Spec Reference: docs/01-hidden-job-market-engine.md (Phase 2b)
@@ -76,23 +78,23 @@ export function detectAts(careersUrl) {
  * @param {string} provider
  * @param {any} payload
  * @param {{ jobsUrl: string }} ats
- * @returns {Array<{ title: string, url: string }>}
+ * @returns {Array<{ id: string, title: string, url: string }>}
  */
 function normalizeJobs(provider, payload, ats) {
   const jobs = []
 
   if (provider === 'greenhouse') {
     for (const job of payload?.jobs || []) {
-      if (job?.title) jobs.push({ title: job.title, url: job.absolute_url || ats.jobsUrl })
+      if (job?.title) jobs.push({ id: job.id != null ? String(job.id) : '', title: job.title, url: job.absolute_url || ats.jobsUrl })
     }
   } else if (provider === 'lever') {
     const list = Array.isArray(payload) ? payload : []
     for (const job of list) {
-      if (job?.text) jobs.push({ title: job.text, url: job.hostedUrl || ats.jobsUrl })
+      if (job?.text) jobs.push({ id: job.id != null ? String(job.id) : '', title: job.text, url: job.hostedUrl || ats.jobsUrl })
     }
   } else if (provider === 'ashby') {
     for (const job of payload?.jobs || []) {
-      if (job?.title) jobs.push({ title: job.title, url: job.jobUrl || ats.jobsUrl })
+      if (job?.title) jobs.push({ id: job.id != null ? String(job.id) : '', title: job.title, url: job.jobUrl || ats.jobsUrl })
     }
   }
 
@@ -100,7 +102,46 @@ function normalizeJobs(provider, payload, ats) {
 }
 
 /**
+ * Stable identity for a role within a company's board. Prefers the provider's
+ * own job id (stable across title edits); falls back to a normalized title.
+ * @param {string} provider
+ * @param {{ id: string, title: string }} job
+ * @returns {string}
+ */
+function roleIdentity(provider, job) {
+  const normalizedTitle = String(job.title || '').trim().toLowerCase().replace(/\s+/g, ' ')
+  return job.id ? `${provider}:id:${job.id}` : `${provider}:title:${normalizedTitle}`
+}
+
+/**
+ * Empty collector result when there is no ATS board to read.
+ * @param {string|null} provider
+ * @param {Array<string>} seenRoleIds
+ * @returns {Object}
+ */
+function emptyResult(provider, seenRoleIds) {
+  return {
+    provider,
+    isBaseline: false,
+    signals: [],
+    currentRoleIds: [],
+    newRoleIds: [],
+    seenRoleIds: Array.isArray(seenRoleIds) ? seenRoleIds : [],
+    totalRoles: 0,
+  }
+}
+
+/**
  * Collect roles from a detected ATS board.
+ *
+ * Baseline semantics:
+ *  - `config.seenRoleIds` undefined => FIRST scan for this company. The board is
+ *    recorded as the baseline and ZERO `new_role_page` signals are emitted.
+ *  - `config.seenRoleIds` provided (array; may be empty) => diff against the
+ *    cumulative set of role identities ever seen. Only genuinely new roles emit.
+ *  - Role identities are cumulative, so a role removed and later re-added never
+ *    re-alerts.
+ *
  * @param {Object} company
  * @param {string} company.id
  * @param {string} company.name
@@ -109,12 +150,21 @@ function normalizeJobs(provider, payload, ats) {
  * @param {Function} [config.fetchJson] - Mock fetcher for testing fixtures
  * @param {string} [config.robotsTxt] - Direct robots.txt content for testing
  * @param {Function} [config.fetchRobots] - Custom robots fetcher for testing
+ * @param {Array<string>} [config.seenRoleIds] - Cumulative role identities from prior scans
  * @param {number} [config.rateLimitMs=2000]
- * @returns {Promise<Array>}
+ * @returns {Promise<{
+ *   provider: string|null,
+ *   isBaseline: boolean,
+ *   signals: Array,
+ *   currentRoleIds: Array<string>,
+ *   newRoleIds: Array<string>,
+ *   seenRoleIds: Array<string>,
+ *   totalRoles: number,
+ * }>}
  */
 export async function collect(company, config = {}) {
   const ats = detectAts(company?.careers_url)
-  if (!ats) return []
+  if (!ats) return emptyResult(null, config.seenRoleIds)
 
   // 1. robots.txt compliance for the API host
   const isAllowed = await isUrlAllowedByRobots(ats.apiUrl, {
@@ -123,7 +173,7 @@ export async function collect(company, config = {}) {
   })
   if (!isAllowed) {
     console.warn(`[ATS] API "${ats.apiUrl}" is disallowed by robots.txt. Crawling skipped.`)
-    return []
+    return emptyResult(ats.provider, config.seenRoleIds)
   }
 
   // 2. Per-domain rate limiting
@@ -149,10 +199,10 @@ export async function collect(company, config = {}) {
       if (response.ok) {
         payload = await response.json()
       } else {
-        return []
+        return emptyResult(ats.provider, config.seenRoleIds)
       }
     } catch {
-      return []
+      return emptyResult(ats.provider, config.seenRoleIds)
     } finally {
       clearTimeout(timeout)
     }
@@ -160,23 +210,56 @@ export async function collect(company, config = {}) {
 
   const jobs = normalizeJobs(ats.provider, payload, ats)
 
-  // 4. Build signals with stable dedupe keys so a role is only ever signaled once.
-  const signals = []
+  // 4. Resolve current roles + their stable identities.
+  const currentRoleIds = []
+  const currentSignals = []
   for (const job of jobs) {
     const title = String(job.title).trim()
     if (title.length < 3 || title.length > 120) continue
 
-    signals.push({
-      type: 'new_role_page',
-      strength: 0.9, // Official ATS listing = strong, structured hiring signal
-      summary: `New position detected at ${company.name}: "${title}"`,
-      evidence_url: job.url,
-      dedupe_key: generateDedupeKey('new_role_page', company.id, ats.provider, title),
-      detected_at: new Date().toISOString(),
+    const roleId = roleIdentity(ats.provider, job)
+    currentRoleIds.push(roleId)
+    currentSignals.push({
+      roleId,
+      signal: {
+        type: 'new_role_page',
+        strength: 0.9, // Official ATS listing = strong, structured hiring signal
+        summary: `New position detected at ${company.name}: "${title}"`,
+        evidence_url: job.url,
+        dedupe_key: generateDedupeKey('new_role_page', company.id, ats.provider, title),
+        detected_at: new Date().toISOString(),
+      },
     })
   }
 
-  return signals
+  // 5. Diff against the cumulative seen set (baseline => no signals).
+  const priorSeen = config.seenRoleIds
+  const isBaseline = !Array.isArray(priorSeen)
+  const seenSet = new Set(isBaseline ? [] : priorSeen)
+
+  const newRoleIds = []
+  const signals = []
+  if (!isBaseline) {
+    for (const { roleId, signal } of currentSignals) {
+      if (!seenSet.has(roleId)) {
+        newRoleIds.push(roleId)
+        signals.push(signal)
+      }
+    }
+  }
+
+  // Cumulative union keeps removed-then-readded roles from re-alerting.
+  const mergedSeen = Array.from(new Set([...seenSet, ...currentRoleIds]))
+
+  return {
+    provider: ats.provider,
+    isBaseline,
+    signals,
+    currentRoleIds,
+    newRoleIds,
+    seenRoleIds: mergedSeen,
+    totalRoles: currentRoleIds.length,
+  }
 }
 
 export default {

@@ -199,6 +199,7 @@ export async function runCollectors() {
     snapshots_updated: 0,
     ats_boards_detected: 0,
     ats_roles_found: 0,
+    ats_baselines_created: 0,
     scores_computed: 0,
     alerts_created: 0,
     ai_calls_used: 0,
@@ -314,9 +315,54 @@ export async function runCollectors() {
             const atsDetected = atsSources.detectAts(company.careers_url)
             if (atsDetected) {
               stats.ats_boards_detected++
-              const atsSignals = await atsSources.collect(company, { rateLimitMs: 2000 })
-              stats.ats_roles_found += atsSignals.length
-              companySignals.push(...atsSignals)
+
+              // Prior cumulative role snapshot (user scoped). Missing => baseline.
+              let priorSeenRoleIds
+              try {
+                const { data: atsSnap } = await supabase
+                  .from('ats_role_snapshots')
+                  .select('seen_role_ids')
+                  .eq('company_id', company.id)
+                  .eq('user_id', company.user_id)
+                  .maybeSingle()
+                priorSeenRoleIds = atsSnap ? atsSnap.seen_role_ids : undefined
+              } catch (snapErr) {
+                // Snapshot table unavailable => treat as baseline (never spam alerts).
+                console.error(`  - ATS snapshot read failed for ${company.name}:`, snapErr.message)
+                priorSeenRoleIds = undefined
+              }
+
+              const atsResult = await atsSources.collect(company, {
+                rateLimitMs: 2000,
+                seenRoleIds: priorSeenRoleIds,
+              })
+
+              if (atsResult.isBaseline) {
+                stats.ats_baselines_created++
+                console.log(`  - ATS baseline captured for ${company.name} (${atsResult.totalRoles} roles, no alerts on first scan)`)
+              } else {
+                stats.ats_roles_found += atsResult.signals.length
+                companySignals.push(...atsResult.signals)
+              }
+
+              // Persist the cumulative role snapshot (user scoped).
+              try {
+                await supabase
+                  .from('ats_role_snapshots')
+                  .upsert(
+                    {
+                      company_id: company.id,
+                      user_id: company.user_id,
+                      provider: atsResult.provider,
+                      seen_role_ids: atsResult.seenRoleIds,
+                      updated_at: new Date().toISOString(),
+                    },
+                    { onConflict: 'company_id' }
+                  )
+              } catch (upsertErr) {
+                console.error(`  - ATS snapshot upsert failed for ${company.name}:`, upsertErr.message)
+                stats.errors.push({ company: company.name, collector: 'atsSnapshot', error: upsertErr.message })
+              }
             }
           } catch (err) {
             console.error(`  - AtsSources failed for ${company.name}:`, err.message)
@@ -423,7 +469,7 @@ export async function runCollectors() {
     console.log(`  • Companies Scanned: ${stats.companies_scanned}`)
     console.log(`  • Signals Created:   ${stats.signals_created}`)
     console.log(`  • Snapshots Updated: ${stats.snapshots_updated}`)
-    console.log(`  • ATS Boards Found:  ${stats.ats_boards_detected} (${stats.ats_roles_found} roles)`)
+    console.log(`  • ATS Boards Found:  ${stats.ats_boards_detected} (${stats.ats_roles_found} new roles, ${stats.ats_baselines_created} baselines)`)
     console.log(`  • Scores Computed:   ${stats.scores_computed}`)
     console.log(`  • Alerts Created:    ${stats.alerts_created}`)
     console.log(`  • AI Calls Used:     ${stats.ai_calls_used}`)
