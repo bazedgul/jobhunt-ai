@@ -519,6 +519,46 @@ assert(/confirmIntroMatch/.test(networkTabSrc), 'NetworkTab wires the confirm/re
 assert(/needs_confirmation/.test(networkTabSrc), 'NetworkTab blocks fuzzy matches until confirmed')
 
 // ---------------------------------------------------------------------------
+section('14. Migration 018 + job-run / alert provenance wiring')
+// ---------------------------------------------------------------------------
+const migration16 = fs.readFileSync(
+  path.join(ROOT, 'supabase', 'migrations', '016_score_history_ownership.sql'),
+  'utf8'
+)
+assert(/DROP TRIGGER IF EXISTS trg_company_signals_ownership/.test(migration16), 'migration 016 drops triggers before creating (idempotent)')
+assert(/DROP TRIGGER IF EXISTS trg_warm_intros_ownership/.test(migration16), 'migration 016 covers warm_intros trigger idempotently')
+
+const migration18 = fs.readFileSync(
+  path.join(ROOT, 'supabase', 'migrations', '018_alerts_jobruns_provenance.sql'),
+  'utf8'
+)
+assert(/ADD COLUMN IF NOT EXISTS related_signal_id UUID/.test(migration18), 'hiring_alerts adds related_signal_id')
+assert(/ADD COLUMN IF NOT EXISTS score_history_id UUID/.test(migration18), 'hiring_alerts adds score_history_id')
+assert(/ADD COLUMN IF NOT EXISTS delivery_status TEXT/.test(migration18), 'hiring_alerts adds delivery_status')
+assert(/REFERENCES public\.company_signals\(id\)/.test(migration18), 'related_signal_id FK -> company_signals')
+assert(/REFERENCES public\.hiring_score_history\(id\)/.test(migration18), 'score_history_id FK -> hiring_score_history')
+assert(/hiring_alerts_delivery_status_check/.test(migration18), 'delivery_status is constrained')
+assert(/CREATE OR REPLACE FUNCTION public\.assert_alert_reference_ownership/.test(migration18), 'alert reference ownership function defined')
+assert(/trg_hiring_alerts_reference_ownership/.test(migration18), 'alert reference ownership trigger attached')
+assert(/ADD COLUMN IF NOT EXISTS processed_count INTEGER/.test(migration18), 'job_runs adds processed_count')
+assert(/ADD COLUMN IF NOT EXISTS retry_count INTEGER/.test(migration18), 'job_runs adds retry_count')
+assert(/job_runs_status_check/.test(migration18), 'job_runs status is constrained')
+assert(/ADD COLUMN IF NOT EXISTS evidence_url TEXT/.test(migration18), 'hiring_manager_candidates adds evidence_url')
+assert(/ADD COLUMN IF NOT EXISTS match_reason TEXT/.test(migration18), 'hiring_manager_candidates adds match_reason')
+assert(/ADD COLUMN IF NOT EXISTS last_verified_at TIMESTAMPTZ/.test(migration18), 'hiring_manager_candidates adds last_verified_at')
+assert(!/score_label/.test(migration18), 'score_label is intentionally not persisted (derived in code)')
+assert(/Rollback Instructions:/.test(migration18), 'migration 018 documents rollback')
+
+const runnerSrc = fs.readFileSync(
+  path.join(ROOT, 'scripts', 'run-hidden-market-collectors.mjs'),
+  'utf8'
+)
+assert(/processed_count: stats\.companies_scanned/.test(runnerSrc), 'runner records processed_count')
+assert(/retry_count: stats\.retries/.test(runnerSrc), 'runner records retry_count')
+assert(/score_history_id: historyId/.test(runnerSrc), 'runner links alerts to score history')
+assert(/delivery_status: 'delivered'/.test(runnerSrc), 'runner sets in-app delivery_status')
+
+// ---------------------------------------------------------------------------
 console.log(`\n${'='.repeat(60)}`)
 console.log(`Retrofit tests: ${passed} passed, ${failed} failed`)
 console.log('='.repeat(60))

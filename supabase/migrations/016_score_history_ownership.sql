@@ -92,30 +92,38 @@ BEGIN
 END;
 $$;
 
+-- Drop-then-create so the migration is idempotent (matches migration 011 style).
+DROP TRIGGER IF EXISTS trg_company_signals_ownership ON public.company_signals;
 CREATE TRIGGER trg_company_signals_ownership
   BEFORE INSERT OR UPDATE ON public.company_signals
   FOR EACH ROW EXECUTE FUNCTION public.assert_company_ownership();
 
+DROP TRIGGER IF EXISTS trg_hiring_scores_ownership ON public.hiring_scores;
 CREATE TRIGGER trg_hiring_scores_ownership
   BEFORE INSERT OR UPDATE ON public.hiring_scores
   FOR EACH ROW EXECUTE FUNCTION public.assert_company_ownership();
 
+DROP TRIGGER IF EXISTS trg_careers_snapshots_ownership ON public.careers_snapshots;
 CREATE TRIGGER trg_careers_snapshots_ownership
   BEFORE INSERT OR UPDATE ON public.careers_snapshots
   FOR EACH ROW EXECUTE FUNCTION public.assert_company_ownership();
 
+DROP TRIGGER IF EXISTS trg_hiring_alerts_ownership ON public.hiring_alerts;
 CREATE TRIGGER trg_hiring_alerts_ownership
   BEFORE INSERT OR UPDATE ON public.hiring_alerts
   FOR EACH ROW EXECUTE FUNCTION public.assert_company_ownership();
 
+DROP TRIGGER IF EXISTS trg_hiring_manager_candidates_ownership ON public.hiring_manager_candidates;
 CREATE TRIGGER trg_hiring_manager_candidates_ownership
   BEFORE INSERT OR UPDATE ON public.hiring_manager_candidates
   FOR EACH ROW EXECUTE FUNCTION public.assert_company_ownership();
 
+DROP TRIGGER IF EXISTS trg_ats_role_snapshots_ownership ON public.ats_role_snapshots;
 CREATE TRIGGER trg_ats_role_snapshots_ownership
   BEFORE INSERT OR UPDATE ON public.ats_role_snapshots
   FOR EACH ROW EXECUTE FUNCTION public.assert_company_ownership();
 
+DROP TRIGGER IF EXISTS trg_warm_intros_ownership ON public.warm_intros;
 CREATE TRIGGER trg_warm_intros_ownership
   BEFORE INSERT OR UPDATE ON public.warm_intros
   FOR EACH ROW EXECUTE FUNCTION public.assert_warm_intro_ownership();

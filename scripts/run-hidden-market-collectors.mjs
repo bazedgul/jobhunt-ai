@@ -140,11 +140,15 @@ async function computeAndStoreScore(company) {
   // 3b. Append an immutable score-history snapshot (spec 4.3 E). Never fatal:
   //     scoring must keep working if the history table is unavailable.
   let historyWritten = false
+  let historyId = null
   try {
-    const { error: historyErr } = await supabase
+    const { data: historyRow, error: historyErr } = await supabase
       .from('hiring_score_history')
       .insert(buildScoreHistoryRow(company, { score, reasons }, computedAt))
+      .select('id')
+      .maybeSingle()
     historyWritten = !historyErr
+    historyId = historyRow?.id ?? null
     if (historyErr) console.error(`  - Score history insert failed for ${company.name}:`, historyErr.message)
   } catch (historyErr) {
     console.error(`  - Score history insert failed for ${company.name}:`, historyErr.message)
@@ -200,6 +204,12 @@ async function computeAndStoreScore(company) {
             previous_score: previousScore,
             reasons,
             dedupe_key: decision.dedupeKey,
+            // In-app alerts are surfaced immediately; email digest delivery
+            // state (pending/failed/skipped) lands here in a later phase.
+            delivery_status: 'delivered',
+            // Provenance: link the alert to the score snapshot that produced it.
+            // related_signal_id stays NULL for score-based alerts.
+            score_history_id: historyId,
           },
           { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true }
         )
@@ -249,6 +259,7 @@ export async function runCollectors() {
     skip_ai_reason: null,
     sources_skipped: 0,
     source_last_run: {},
+    retries: 0,
     errors: [],
   }
 
@@ -592,6 +603,8 @@ export async function runCollectors() {
           finished_at: endTime.toISOString(),
           status: finalStatus,
           error: stats.errors.length > 0 ? `${stats.errors.length} collector errors logged` : null,
+          processed_count: stats.companies_scanned,
+          retry_count: stats.retries,
           stats,
         })
         .eq('id', runId)

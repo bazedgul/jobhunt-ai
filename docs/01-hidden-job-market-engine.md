@@ -2,6 +2,8 @@
 
 > **Product principle:** Identify evidence-backed hiring signals and useful networking paths. Do not claim to know private hiring plans or guarantee that a job will appear 1–3 weeks later.
 
+> **Implementation status:** See [Section 11](#11-implementation-status) for what is actually built, partially built, deferred, and known limitations. Requirements and acceptance criteria below are the product source of truth and are intentionally unchanged; where the implementation differs, the reason is documented in that section.
+
 ## 1. Goal
 
 Many job opportunities are filled through referrals, existing professional networks, or early conversations before candidates discover them. This feature aims to help users identify promising companies, monitor public hiring signals, and find a credible path into relevant teams.
@@ -650,3 +652,73 @@ Required prompt guidance:
 The strongest initial product is not a promise that AI can predict hidden vacancies. It is a trustworthy combination of verified job openings, evidence-backed public hiring signals, and relevant warm-intro paths.
 
 Treat “detect hiring 1–3 weeks early” as a hypothesis to test, not a guaranteed capability. Prioritize useful recommendations, source evidence, privacy, and measurable outcomes over collecting the largest possible number of signals.
+
+## 11. Implementation Status
+
+> Living document — last updated with migrations `011`–`018`. Sections 1–10 above remain the product source of truth; this section records what the repository actually does today. A phase is only marked complete when its acceptance criteria are covered by passing tests.
+
+### 11.1 Completed and tested
+
+* **Phase 1 — Watchlist & schema:** `target_companies` CRUD, domain normalization, tier limits enforced server-side (Free 10 / Pro 50 / Master 200) and DB-level ownership triggers, watchlist UI. `scripts/test-hidden-market-phase1.mjs`.
+* **Phase 2 — Collectors:** `careersDiff`, `atsSources` (Greenhouse/Lever/Ashby public boards), `githubSignals`, `hnHiring`, `newsRss`, `fundingBridge`; isolated per-collector failures, robots.txt + per-domain rate limits, bounded retries, baselines that never emit on first scan, failed fetch never means “role removed”. `scripts/test-hidden-market-phase2.mjs`, `scripts/test-hidden-market-phase2b.mjs`.
+* **Phase 3 — Score & alerts:** deterministic `hiringScore.js` (14-day half-life, signal weights, `MODEL_VERSION`), event clustering (same canonical URL / near-identical coverage headlines, ATS never clustered), per-type cap, contribution cap, missing-timestamp decay, append-only `hiring_score_history`, transition-based alerts with anti-spam dedupe, in-app alert feedback. `scripts/test-hidden-market-phase3.mjs`.
+* **Phase 4 — Connections CSV & warm intros:** header-row detection, Unicode/blank/duplicate handling, re-import dedupe, delete-all-network-data, evidence-based relation ranking (`possible_current_employee`, `verified_current_employee`, `ex_colleague`, `same_university`, `same_city`, `second_degree`) with evidence gating and no guessing, ambiguous fuzzy company matches flagged `needs_confirmation` with confirm/reject before drafting, three honest draft variants through `honestyGuard`, PII stripped before the LLM, imported fields wrapped as untrusted input. `scripts/test-hidden-market-phase4.mjs`.
+* **Cross-cutting hardening:** per-source cadence (`cadence.js`), prompt-injection safety (`promptSafety.js`), ownership integrity triggers, score-history-derived alert transitions, provenance columns. `scripts/test-hidden-market-retrofit.mjs` (162 assertions).
+
+### 11.2 Partially completed
+
+* **`job_runs` monitoring:** `processed_count`, `retry_count`, checked `status`, and `error`/`stats` are written by the runner. Collector-internal retries are not surfaced yet, so `retry_count` is currently `0`; per-source retry accounting is follow-up work.
+* **`hiring_alerts` provenance/delivery:** `related_signal_id`, `score_history_id`, and `delivery_status` exist and are ownership-validated. Mapper links in-app alerts to their score snapshot and marks them `delivered`; `related_signal_id` stays `NULL` for score-based alerts (only single-signal alerts would set it), and email-digest delivery states (`pending`/`failed`/`skipped`) are unused until the digest ships.
+* **`hiring_manager_candidates`:** schema has the spec fields (`evidence_url`, `match_reason`, `last_verified_at`) plus the earlier ones, but **no writer exists** — Phase 5 discovery is not implemented.
+
+### 11.3 Deferred / out of scope
+
+* **Phase 5 — Hiring-contact discovery:** `inferTeamFromJd.js`, `teamPageScraper.js`, `apolloLookup.js`, confidence labels, and the `/hiring-manager/infer` endpoint are **not implemented**. The table exists for forward compatibility only; no code writes to it.
+* **Phase 6 — Integration, analytics, outcome tracking, weekly email digest, job/company badges:** not implemented. `hidden_market_settings.email_digest_enabled` exists but is unused.
+* **Email delivery attempts/retries:** deferred with the digest; `delivery_status` is the placeholder.
+
+### 11.4 Known limitations and follow-up work
+
+* Score weights and the 14-day half-life are unvalidated hypotheses; no outcome/precision analytics exist yet, so no predictive or reply-rate claims are made.
+* Alert `related_signal_id` is only meaningful for future single-signal alerts; today's alerts are score-transition based.
+* GitHub and Hacker News are weak/experimental signals and are polled weekly.
+* Similarity threshold `0.88` / confirmation band `< 0.93` are configurable starting points, not guarantees; borderline matches require user confirmation.
+* Security testing is limited to unit-level ownership simulation and static migration checks. No live RLS/end-to-end penetration test has been run in this pass.
+
+### 11.5 Intentional differences from the specification (with reasons)
+
+* **Table name:** the spec calls the alert ledger `alerts`; the repository uses `hiring_alerts` (migration 013) to avoid a generic name and match existing conventions.
+* **Read state:** `hiring_alerts.is_read` is used instead of a `read_at` timestamp; read time can be derived from the in-app audit log if needed. Not migrated to keep the change scoped.
+* **`hiring_scores.score_label` is not persisted.** The label (e.g., “Hiring Signal Strength”, high/medium/low wording) is derived in application code so thresholds and copy can change without a migration and so there is a single source of truth. This is why migration 018 intentionally omits the column.
+* **`warm_intros.needs_confirmation`** (migration 017) is an addition beyond the spec’s field list, required to implement the Phase 4 acceptance criterion “flag ambiguous company matches for user confirmation”.
+
+### 11.6 Migration inventory
+
+| Migration | Purpose |
+| --------- | ------- |
+| `011_hidden_job_market_engine.sql` | Base tables, RLS, DB tier limits |
+| `012_careers_snapshots.sql` | Careers-page snapshots + retention |
+| `013_hiring_scores_alerts.sql` | `hiring_alerts`, `hidden_market_settings` |
+| `014_ats_role_snapshots.sql` | Cumulative ATS role snapshots |
+| `015_network_connections_dedupe.sql` | Re-import / warm-intro dedupe indexes |
+| `016_score_history_ownership.sql` | Ownership triggers, `hiring_score_history`, signal provenance, feedback, `model_version` |
+| `017_network_relation_evidence.sql` | Warm-intro evidence columns + relation-type migration |
+| `018_alerts_jobruns_provenance.sql` | Alert provenance/delivery, `job_runs` counts/status, hiring-manager evidence columns |
+
+### 11.7 Verification commands
+
+```bash
+node scripts/test-hidden-market-phase1.mjs
+node scripts/test-hidden-market-phase2.mjs
+node scripts/test-hidden-market-phase2b.mjs
+node scripts/test-hidden-market-phase3.mjs
+node scripts/test-hidden-market-phase4.mjs
+node scripts/test-hidden-market-retrofit.mjs
+node scripts/test-hard-filter.mjs
+node scripts/test-safe-env-storage.mjs
+node scripts/test-m3-router.mjs
+node scripts/test-auto-discovery.mjs
+npm run build
+```
+
+`retrofit` = 162 assertions; `phase4` = 78 assertions; all suites and `npm run build` green at the time of writing. Migrations are validated statically (shape/rollback/ownership text) and by simulated ownership tests — they have **not** been applied to a live Supabase database in this pass.
