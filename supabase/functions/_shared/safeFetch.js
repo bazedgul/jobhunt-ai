@@ -2,13 +2,14 @@
  * Safe public-web fetch helpers for Hiring Contact Discovery.
  *
  * This module deliberately uses Web Platform APIs only so it can run in an
- * Edge Function and be unit-tested in Node. DNS resolution is not exposed by
- * the Edge runtime used here, so hostname validation prevents literal/private
- * IP targets but cannot independently verify the address returned by a public
- * hostname at connection time (DNS-rebinding limitation).
+ * Edge Function and be unit-tested in Node. Hostnames are also resolved via a
+ * trusted DNS-over-HTTPS resolver before every request/redirect hop. This
+ * reduces DNS-rebinding risk, although the final TCP connection is still made
+ * by the runtime and cannot be pinned to the checked address in this layer.
  */
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const DOH_ENDPOINT = 'https://cloudflare-dns.com/dns-query'
 
 class SafeFetchError extends Error {
   constructor(reason, message = reason) {
@@ -29,6 +30,79 @@ function isIpLiteral(hostname) {
   if (/^\d+(?:\.\d+){0,3}$/.test(host)) return true
   // Defense in depth for a caller passing an unnormalised host directly.
   return /^(?:0x[0-9a-f]+|0[0-7]+)(?:\.(?:0x[0-9a-f]+|0[0-7]+|\d+)){0,3}$/i.test(host)
+}
+
+function isValidIpv4(address) {
+  const parts = String(address || '').split('.')
+  return parts.length === 4 && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255)
+}
+
+/** True for private, loopback, link-local, unspecified, or malformed IPs. */
+export function isForbiddenResolvedIp(address) {
+  const value = normalizedHost(address)
+  if (!value) return true
+
+  if (isValidIpv4(value)) {
+    const [first, second] = value.split('.').map(Number)
+    return first === 0 || first === 10 || first === 127 ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168) ||
+      (first === 169 && second === 254)
+  }
+
+  if (!value.includes(':')) return true
+  if (value === '::' || value === '::1') return true
+  if (/^::ffff:/i.test(value)) return isForbiddenResolvedIp(value.slice(7))
+  const firstHextet = value.split(':')[0]
+  if (!/^[0-9a-f]{1,4}$/i.test(firstHextet)) return true
+  const first = Number.parseInt(firstHextet, 16)
+  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80
+}
+
+async function resolveRecordType(hostname, type, dohFetch, dohEndpoint) {
+  const endpoint = new URL(dohEndpoint)
+  endpoint.searchParams.set('name', hostname)
+  endpoint.searchParams.set('type', type)
+  const response = await dohFetch(endpoint.toString(), {
+    method: 'GET',
+    headers: { Accept: 'application/dns-json' },
+  })
+  if (!response || !response.ok || typeof response.json !== 'function') {
+    throw new SafeFetchError('dns_resolution_failed')
+  }
+  const payload = await response.json()
+  if (payload?.Status && payload.Status !== 0) throw new SafeFetchError('dns_resolution_failed')
+  const expectedType = type === 'A' ? 1 : 28
+  return (Array.isArray(payload?.Answer) ? payload.Answer : [])
+    .filter(record => record?.type === expectedType && typeof record.data === 'string')
+    .map(record => record.data.trim())
+}
+
+/**
+ * Resolve both A and AAAA records through DNS-over-HTTPS. Resolution errors
+ * fail closed, and any forbidden answer blocks the hostname.
+ */
+export async function resolveHostPublic(hostname, {
+  dohFetch = globalThis.fetch,
+  dohEndpoint = DOH_ENDPOINT,
+} = {}) {
+  const host = normalizedHost(hostname)
+  if (!host || isPrivateOrLocalHost(host) || typeof dohFetch !== 'function') {
+    return failure('dns_resolution_failed')
+  }
+
+  try {
+    const [ipv4, ipv6] = await Promise.all([
+      resolveRecordType(host, 'A', dohFetch, dohEndpoint),
+      resolveRecordType(host, 'AAAA', dohFetch, dohEndpoint),
+    ])
+    const addresses = [...ipv4, ...ipv6]
+    if (!addresses.length) return failure('dns_no_records')
+    if (addresses.some(isForbiddenResolvedIp)) return failure('dns_private_address')
+    return { ok: true, addresses }
+  } catch {
+    return failure('dns_resolution_failed')
+  }
 }
 
 function isPrivateOrLocalHost(hostname) {
@@ -139,6 +213,7 @@ function failure(reason, extra = {}) {
 export async function safeFetch(url, {
   allowedRootDomain,
   fetchImpl = globalThis.fetch,
+  dohFetch = globalThis.fetch,
   maxRedirects = 3,
   timeoutMs = 10000,
   maxBytes = 1048576,
@@ -160,6 +235,8 @@ export async function safeFetch(url, {
     const controller = new AbortController()
     let timerId
     try {
+      const dnsResult = await resolveHostPublic(currentUrl.hostname, { dohFetch })
+      if (!dnsResult.ok) return failure(dnsResult.reason)
       const timeoutPromise = new Promise((_, reject) => {
         timerId = setTimeout(() => {
           controller.abort()
@@ -290,4 +367,3 @@ export async function fetchRobots(url, options = {}) {
     url: result.url,
   }
 }
-
