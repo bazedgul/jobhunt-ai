@@ -10,6 +10,8 @@
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const DOH_ENDPOINT = 'https://cloudflare-dns.com/dns-query'
+const DEFAULT_CONTENT_TYPES = ['text/html', 'text/plain', 'application/xhtml+xml', 'text/xml', 'application/xml']
+const SHARED_HOSTING_SUFFIXES = ['vercel.app', 'netlify.app', 'github.io', 'herokuapp.com', 'pages.dev', 'web.app', 'firebaseapp.com', 'onrender.com', 'fly.dev', 'azurewebsites.net']
 
 class SafeFetchError extends Error {
   constructor(reason, message = reason) {
@@ -21,6 +23,23 @@ class SafeFetchError extends Error {
 
 function normalizedHost(hostname) {
   return String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+}
+
+function validateAllowedRootDomain(allowedRootDomain) {
+  const raw = String(allowedRootDomain || '').trim().toLowerCase().replace(/\.$/, '')
+  if (!raw || /[\/:@]/.test(raw) || !raw.includes('.') || isPrivateOrLocalHost(raw)) {
+    throw new SafeFetchError('root_domain_not_allowed')
+  }
+  let parsed
+  try {
+    parsed = new URL(`https://${raw}`)
+  } catch {
+    throw new SafeFetchError('root_domain_not_allowed')
+  }
+  if (parsed.hostname !== raw || SHARED_HOSTING_SUFFIXES.some(suffix => raw === suffix || raw.endsWith(`.${suffix}`))) {
+    throw new SafeFetchError('root_domain_not_allowed')
+  }
+  return raw
 }
 
 function isIpLiteral(hostname) {
@@ -124,6 +143,7 @@ function isAllowedHost(hostname, allowedRootDomain) {
  * @throws {SafeFetchError} for blocked URLs
  */
 export function assertAllowedUrl(url, allowedRootDomain) {
+  const allowedRoot = validateAllowedRootDomain(allowedRootDomain)
   let parsed
   try {
     parsed = new URL(url)
@@ -137,10 +157,13 @@ export function assertAllowedUrl(url, allowedRootDomain) {
   if (parsed.username || parsed.password) {
     throw new SafeFetchError('credentials_not_allowed')
   }
+  if (parsed.port && parsed.port !== '80' && parsed.port !== '443') {
+    throw new SafeFetchError('port_not_allowed')
+  }
   if (isPrivateOrLocalHost(parsed.hostname)) {
     throw new SafeFetchError('private_host')
   }
-  if (!isAllowedHost(parsed.hostname, allowedRootDomain)) {
+  if (!isAllowedHost(parsed.hostname, allowedRoot)) {
     throw new SafeFetchError('domain_not_allowed')
   }
 
@@ -206,6 +229,21 @@ function failure(reason, extra = {}) {
   return { ok: false, reason, ...extra }
 }
 
+async function cancelResponseBody(response) {
+  try {
+    if (response?.body && typeof response.body.cancel === 'function') await response.body.cancel()
+  } catch {
+    // Cancellation is best-effort; the original structured error wins.
+  }
+}
+
+function contentTypeAllowed(response, allowedContentTypes, allowMissingContentType) {
+  const raw = getHeader(response?.headers, 'content-type')
+  if (!raw) return allowMissingContentType
+  const mediaType = raw.split(';', 1)[0].trim().toLowerCase()
+  return allowedContentTypes.map(type => String(type).toLowerCase()).includes(mediaType)
+}
+
 /**
  * Fetch a public URL without following redirects automatically. Every hop is
  * re-validated so a permitted company URL cannot redirect to an internal host.
@@ -216,14 +254,19 @@ export async function safeFetch(url, {
   dohFetch = globalThis.fetch,
   maxRedirects = 3,
   timeoutMs = 10000,
+  totalTimeoutMs = 15000,
   maxBytes = 1048576,
   userAgent = 'JobHuntAI-SafeFetch/1.0',
+  allowedContentTypes = DEFAULT_CONTENT_TYPES,
+  allowMissingContentType = false,
 } = {}) {
   if (typeof fetchImpl !== 'function') return failure('fetch_unavailable')
 
   const redirectsAllowed = Math.max(0, Number(maxRedirects) || 0)
   const byteLimit = toPositiveInteger(maxBytes, 1048576)
   const timeout = toPositiveInteger(timeoutMs, 10000)
+  const totalTimeout = toPositiveInteger(totalTimeoutMs, 15000)
+  const startedAt = Date.now()
   let currentUrl
   try {
     currentUrl = assertAllowedUrl(url, allowedRootDomain)
@@ -235,13 +278,17 @@ export async function safeFetch(url, {
     const controller = new AbortController()
     let timerId
     try {
+      const remaining = totalTimeout - (Date.now() - startedAt)
+      if (remaining <= 0) return failure('total_timeout')
+      const hopTimeout = Math.min(timeout, remaining)
+      const timeoutReason = hopTimeout === remaining && remaining < timeout ? 'total_timeout' : 'timeout'
       const dnsResult = await resolveHostPublic(currentUrl.hostname, { dohFetch })
       if (!dnsResult.ok) return failure(dnsResult.reason)
       const timeoutPromise = new Promise((_, reject) => {
         timerId = setTimeout(() => {
           controller.abort()
-          reject(new SafeFetchError('timeout'))
-        }, timeout)
+          reject(new SafeFetchError(timeoutReason))
+        }, hopTimeout)
       })
       const response = await Promise.race([
         fetchImpl(currentUrl.toString(), {
@@ -254,6 +301,7 @@ export async function safeFetch(url, {
       ])
 
       if (REDIRECT_STATUSES.has(response.status)) {
+        await cancelResponseBody(response)
         if (redirects >= redirectsAllowed) return failure('redirect_limit', { status: response.status })
         const location = getHeader(response.headers, 'location')
         if (!location) return failure('redirect_missing_location', { status: response.status })
@@ -267,10 +315,16 @@ export async function safeFetch(url, {
       }
 
       if (!response || response.status < 200 || response.status >= 300) {
+        await cancelResponseBody(response)
         return failure('http_error', { status: response?.status ?? null })
       }
 
-      const body = await readBoundedBody(response, byteLimit)
+      if (!contentTypeAllowed(response, Array.isArray(allowedContentTypes) ? allowedContentTypes : DEFAULT_CONTENT_TYPES, allowMissingContentType)) {
+        await cancelResponseBody(response)
+        return failure('content_type_not_allowed', { status: response.status })
+      }
+
+      const body = await Promise.race([readBoundedBody(response, byteLimit), timeoutPromise])
       return {
         ok: true,
         status: response.status,
@@ -280,6 +334,7 @@ export async function safeFetch(url, {
         bytes: body.byteLength,
       }
     } catch (error) {
+      if (controller.signal.aborted) return failure(error instanceof SafeFetchError ? error.reason : 'timeout')
       if (error instanceof SafeFetchError) return failure(error.reason)
       return failure('network_error')
     } finally {
@@ -293,8 +348,10 @@ function escapeRegex(value) {
 }
 
 function pathMatches(path, rulePath) {
-  const pattern = escapeRegex(rulePath).replace(/\*/g, '.*')
-  return new RegExp(`^${pattern}`).test(path)
+  const anchored = rulePath.endsWith('$')
+  const rawPattern = anchored ? rulePath.slice(0, -1) : rulePath
+  const pattern = escapeRegex(rawPattern).replace(/\*/g, '.*')
+  return new RegExp(`^${pattern}${anchored ? '$' : ''}`).test(path)
 }
 
 /**
@@ -358,8 +415,16 @@ export async function fetchRobots(url, options = {}) {
     return failure(error instanceof SafeFetchError ? error.reason : 'invalid_url', { robotsText: '' })
   }
 
-  const result = await safeFetch(robotsUrl, options)
-  if (!result.ok) return { ...result, robotsText: '' }
+  const result = await safeFetch(robotsUrl, {
+    ...options,
+    // robots files are commonly plain text and occasionally omit a type.
+    allowedContentTypes: [...DEFAULT_CONTENT_TYPES, 'application/octet-stream'],
+    allowMissingContentType: true,
+  })
+  if (!result.ok && result.status >= 400 && result.status < 500) {
+    return { ok: true, status: result.status, robotsText: '', missing: true }
+  }
+  if (!result.ok) return { ...result, robotsText: '', failClosed: true }
   return {
     ok: true,
     status: result.status,

@@ -37,6 +37,21 @@ function publicDohFetch(url) {
   })
 }
 
+function cancelableResponse(status, body = '', headers = {}) {
+  let canceled = false
+  return {
+    status,
+    headers: new Headers(headers),
+    get body() {
+      return {
+        cancel: async () => { canceled = true },
+      }
+    },
+    wasCanceled: () => canceled,
+    arrayBuffer: async () => new TextEncoder().encode(body).buffer,
+  }
+}
+
 console.log('--- Safe Fetch Layer Tests ---')
 
 // URL / SSRF validation, including WHATWG-normalised numeric representations.
@@ -53,6 +68,10 @@ rejectsUrl('ftp://acme.com/file', 'invalid_scheme')
 rejectsUrl('https://evil.com/', 'domain_not_allowed')
 rejectsUrl('https://acme.com.evil.com/', 'domain_not_allowed')
 rejectsUrl('https://evilacme.com/', 'domain_not_allowed')
+rejectsUrl('https://acme.com:8443/jobs', 'port_not_allowed')
+for (const root of ['', 'acme', 'localhost', '127.0.0.1', 'acme.com/path', 'user@acme.com', 'acme.vercel.app']) {
+  try { assertAllowedUrl('https://acme.com/jobs', root); assert(false, `Unsafe root ${root} must be rejected`) } catch (error) { assert(error.reason === 'root_domain_not_allowed', `Unsafe root ${root} rejected`) }
+}
 assert(assertAllowedUrl('https://careers.acme.com/jobs', 'acme.com').hostname === 'careers.acme.com', 'Allowed subdomain accepted')
 assert(assertAllowedUrl('https://acme.com/jobs', 'acme.com').hostname === 'acme.com', 'Allowed root domain accepted')
 
@@ -78,6 +97,13 @@ const redirectedPrivate = await safeFetch('https://acme.com/start', {
 })
 assert(!redirectedPrivate.ok && redirectedPrivate.reason === 'private_host', 'Redirect to private IP is rejected before fetch')
 
+const redirectWithBody = cancelableResponse(302, 'unused', { location: '/next' })
+const redirectCancel = await safeFetch('https://acme.com/start', {
+  allowedRootDomain: 'acme.com', dohFetch: publicDohFetch,
+  fetchImpl: async (url) => url.endsWith('/start') ? redirectWithBody : mockResponse(200, 'ok'),
+})
+assert(redirectCancel.ok && redirectWithBody.wasCanceled(), 'Redirect response body is cancelled')
+
 let redirectCalls = 0
 const redirectLimit = await safeFetch('https://acme.com/one', {
   allowedRootDomain: 'acme.com',
@@ -98,6 +124,18 @@ const oversize = await safeFetch('https://acme.com/large', {
 })
 assert(!oversize.ok && oversize.reason === 'max_bytes_exceeded', 'Body cap rejects oversized streamed response')
 
+const non2xxWithBody = cancelableResponse(503, 'unavailable')
+const httpFailure = await safeFetch('https://acme.com/error', {
+  allowedRootDomain: 'acme.com', dohFetch: publicDohFetch, fetchImpl: async () => non2xxWithBody,
+})
+assert(!httpFailure.ok && httpFailure.reason === 'http_error' && non2xxWithBody.wasCanceled(), 'Non-2xx response body is cancelled')
+
+const wrongContentType = cancelableResponse(200, 'binary', { 'content-type': 'application/pdf' })
+const contentTypeFailure = await safeFetch('https://acme.com/file', {
+  allowedRootDomain: 'acme.com', dohFetch: publicDohFetch, fetchImpl: async () => wrongContentType,
+})
+assert(!contentTypeFailure.ok && contentTypeFailure.reason === 'content_type_not_allowed' && wrongContentType.wasCanceled(), 'Disallowed content type is cancelled')
+
 const timedOut = await safeFetch('https://acme.com/slow', {
   allowedRootDomain: 'acme.com',
   timeoutMs: 10,
@@ -105,6 +143,23 @@ const timedOut = await safeFetch('https://acme.com/slow', {
   fetchImpl: async () => new Promise(() => {}),
 })
 assert(!timedOut.ok && timedOut.reason === 'timeout', 'Timeout returns structured failure')
+
+const bodyTimeout = await safeFetch('https://acme.com/slow-body', {
+  allowedRootDomain: 'acme.com', dohFetch: publicDohFetch, timeoutMs: 10,
+  fetchImpl: async () => ({ status: 200, headers: new Headers({ 'content-type': 'text/html' }), body: { getReader: () => ({ read: () => new Promise(() => {}), cancel: async () => {}, releaseLock: () => {} }) } }),
+})
+assert(!bodyTimeout.ok && bodyTimeout.reason === 'timeout', 'Body-read timeout retains timeout reason')
+
+let deadlineCall = 0
+const totalDeadline = await safeFetch('https://acme.com/first', {
+  allowedRootDomain: 'acme.com', dohFetch: publicDohFetch, timeoutMs: 100, totalTimeoutMs: 15,
+  fetchImpl: async () => {
+    deadlineCall += 1
+    await new Promise(resolve => setTimeout(resolve, 10))
+    return mockResponse(302, '', { location: deadlineCall === 1 ? '/second' : '/third' })
+  },
+})
+assert(!totalDeadline.ok && totalDeadline.reason === 'total_timeout', 'Total deadline spans redirect hops')
 
 const failedFetch = await safeFetch('https://acme.com/down', {
   allowedRootDomain: 'acme.com',
@@ -124,6 +179,8 @@ assert(!isAllowedByRobots(robots, '/private/roles', 'JobHuntAI-TestBot/1.0'), 'r
 assert(isAllowedByRobots(robots, '/private/public/jobs', 'JobHuntAI-TestBot/1.0'), 'More-specific Allow permits path')
 assert(!isAllowedByRobots(robots, '/team/platform/internal', 'JobHuntAI-TestBot/1.0'), 'robots wildcard blocks matching path')
 assert(isAllowedByRobots(robots, '/team/platform', 'JobHuntAI-TestBot/1.0'), 'Unmatched path is allowed')
+assert(!isAllowedByRobots('User-agent: *\nDisallow: /*.pdf$', '/documents/role.pdf', 'bot'), 'robots end anchor blocks matching file suffix')
+assert(isAllowedByRobots('User-agent: *\nDisallow: /*.pdf$', '/documents/role.pdf/view', 'bot'), 'robots end anchor does not overmatch')
 
 const robotsFetch = await fetchRobots('https://jobs.acme.com/openings', {
   allowedRootDomain: 'acme.com',
@@ -141,6 +198,15 @@ const robotsFailure = await fetchRobots('https://jobs.acme.com/openings', {
   fetchImpl: async () => { throw new Error('offline') },
 })
 assert(!robotsFailure.ok && robotsFailure.robotsText === '', 'fetchRobots fails gracefully')
+
+const robotsMissing = await fetchRobots('https://jobs.acme.com/openings', {
+  allowedRootDomain: 'acme.com', dohFetch: publicDohFetch, fetchImpl: async () => mockResponse(404, ''),
+})
+assert(robotsMissing.ok && robotsMissing.missing && robotsMissing.robotsText === '', 'Missing robots 4xx allows all explicitly')
+const robotsServerFailure = await fetchRobots('https://jobs.acme.com/openings', {
+  allowedRootDomain: 'acme.com', dohFetch: publicDohFetch, fetchImpl: async () => mockResponse(503, ''),
+})
+assert(!robotsServerFailure.ok && robotsServerFailure.failClosed, 'robots 5xx is fail-closed')
 
 // DoH resolver rejects a single unsafe answer, including cloud metadata ranges.
 for (const privateAddress of ['10.0.0.5', '169.254.169.254']) {
