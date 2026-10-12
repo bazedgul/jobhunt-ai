@@ -78,13 +78,14 @@ export function isForbiddenResolvedIp(address) {
   return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80
 }
 
-async function resolveRecordType(hostname, type, dohFetch, dohEndpoint) {
+async function resolveRecordType(hostname, type, dohFetch, dohEndpoint, signal) {
   const endpoint = new URL(dohEndpoint)
   endpoint.searchParams.set('name', hostname)
   endpoint.searchParams.set('type', type)
   const response = await dohFetch(endpoint.toString(), {
     method: 'GET',
     headers: { Accept: 'application/dns-json' },
+    signal,
   })
   if (!response || !response.ok || typeof response.json !== 'function') {
     throw new SafeFetchError('dns_resolution_failed')
@@ -104,6 +105,7 @@ async function resolveRecordType(hostname, type, dohFetch, dohEndpoint) {
 export async function resolveHostPublic(hostname, {
   dohFetch = globalThis.fetch,
   dohEndpoint = DOH_ENDPOINT,
+  signal,
 } = {}) {
   const host = normalizedHost(hostname)
   if (!host || isPrivateOrLocalHost(host) || typeof dohFetch !== 'function') {
@@ -112,8 +114,8 @@ export async function resolveHostPublic(hostname, {
 
   try {
     const [ipv4, ipv6] = await Promise.all([
-      resolveRecordType(host, 'A', dohFetch, dohEndpoint),
-      resolveRecordType(host, 'AAAA', dohFetch, dohEndpoint),
+      resolveRecordType(host, 'A', dohFetch, dohEndpoint, signal),
+      resolveRecordType(host, 'AAAA', dohFetch, dohEndpoint, signal),
     ])
     const addresses = [...ipv4, ...ipv6]
     if (!addresses.length) return failure('dns_no_records')
@@ -282,14 +284,17 @@ export async function safeFetch(url, {
       if (remaining <= 0) return failure('total_timeout')
       const hopTimeout = Math.min(timeout, remaining)
       const timeoutReason = hopTimeout === remaining && remaining < timeout ? 'total_timeout' : 'timeout'
-      const dnsResult = await resolveHostPublic(currentUrl.hostname, { dohFetch })
-      if (!dnsResult.ok) return failure(dnsResult.reason)
       const timeoutPromise = new Promise((_, reject) => {
         timerId = setTimeout(() => {
           controller.abort()
           reject(new SafeFetchError(timeoutReason))
         }, hopTimeout)
       })
+      const dnsResult = await Promise.race([
+        resolveHostPublic(currentUrl.hostname, { dohFetch, signal: controller.signal }),
+        timeoutPromise,
+      ])
+      if (!dnsResult.ok) return failure(dnsResult.reason)
       const response = await Promise.race([
         fetchImpl(currentUrl.toString(), {
           method: 'GET',
