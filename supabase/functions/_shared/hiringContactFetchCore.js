@@ -63,6 +63,19 @@ export function decideRateLimit(row, {
   }
 }
 
+/** Normalize the atomic RPC row before an Edge handler uses it. */
+export function interpretRateLimitRpc(row) {
+  if (!row || typeof row.allowed !== 'boolean' || !Number.isFinite(Number(row.current_count))) {
+    return { valid: false, allowed: false, retryAfterSeconds: 0 }
+  }
+  return {
+    valid: true,
+    allowed: row.allowed,
+    currentCount: Number(row.current_count),
+    retryAfterSeconds: Math.max(0, Number(row.retry_after_seconds) || 0),
+  }
+}
+
 /** Decide whether a team_page_cache row can be reused without a network call. */
 export function decideCache(row, { now = new Date() } = {}) {
   if (!row?.cleaned_text || !row?.content_hash) return { hit: false, reason: 'cache_miss' }

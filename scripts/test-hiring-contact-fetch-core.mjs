@@ -6,6 +6,7 @@ import {
   buildTeamPageUrls,
   decideCache,
   decideRateLimit,
+  interpretRateLimitRpc,
   isOwnedCompany,
   sanitizeHtmlToText,
 } from '../supabase/functions/_shared/hiringContactFetchCore.js'
@@ -30,6 +31,10 @@ const denied = decideRateLimit({ count: 2, window_start: NOW.toISOString() }, { 
 assert(!denied.allowed && denied.retryAfterSeconds === 3600, 'Limit is denied with retry time')
 const reset = decideRateLimit({ count: 2, window_start: '2026-10-12T10:00:00.000Z' }, { now: NOW, max: 2, windowMs: 3600000 })
 assert(reset.allowed && reset.operation === 'reset' && reset.nextCount === 1, 'Expired rate window resets')
+const rpcAllowed = interpretRateLimitRpc({ allowed: true, current_count: 2, retry_after_seconds: 0 })
+const rpcDenied = interpretRateLimitRpc({ allowed: false, current_count: 6, retry_after_seconds: 120 })
+assert(rpcAllowed.valid && rpcAllowed.allowed && rpcAllowed.currentCount === 2, 'Atomic RPC allowed row is normalized')
+assert(rpcDenied.valid && !rpcDenied.allowed && rpcDenied.retryAfterSeconds === 120, 'Atomic RPC denial is normalized')
 
 const cacheRow = { cleaned_text: 'cached', content_hash: 'abc', ttl_days: 7, last_verified_at: '2026-10-10T12:00:00.000Z' }
 assert(decideCache(cacheRow, { now: NOW }).hit, 'Fresh cache is a hit')
@@ -55,6 +60,13 @@ assert(record.byte_size <= 200000 && record.url_hash.length === 64 && record.con
 
 const coreSource = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', '_shared', 'hiringContactFetchCore.js'), 'utf8')
 assert(!coreSource.includes('Deno.') && !coreSource.includes('process.'), 'Fetch core has no runtime-specific global')
+const migration = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '020_edge_rate_limit_rpc.sql'), 'utf8')
+assert(migration.includes('ON CONFLICT (user_id, action) DO UPDATE') && migration.includes('SECURITY DEFINER'), 'Rate limit RPC is atomic and privileged')
+assert(migration.includes('REVOKE ALL') && migration.includes('GRANT EXECUTE') && migration.includes('service_role'), 'Rate limit RPC is service-role-only')
+const edge = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'hiring-contacts', 'index.ts'), 'utf8')
+assert(!edge.includes('STAGING_SUPABASE'), 'Edge function has no staging secret fallback')
+assert(edge.includes('userClient.from("target_companies")') && edge.includes('admin.rpc("check_and_increment_edge_rate_limit"'), 'Ownership uses caller client and limits use atomic RPC')
+assert(edge.includes('req.method === "OPTIONS"') && edge.includes('access-control-allow-origin'), 'Edge function has restrictive CORS handling')
 
 console.log(`Hiring contact fetch core tests: ${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
