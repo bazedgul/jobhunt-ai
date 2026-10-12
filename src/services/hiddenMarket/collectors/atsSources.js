@@ -147,7 +147,8 @@ function emptyResult(provider, seenRoleIds) {
  * @param {string} company.name
  * @param {string} [company.careers_url]
  * @param {Object} [config={}]
- * @param {Function} [config.fetchJson] - Mock fetcher for testing fixtures
+ * @param {Function} [config.fetchJson] - Mock fetcher for testing fixtures.
+ *   Receives `(url, requestInit)` so fixtures can verify request headers.
  * @param {string} [config.robotsTxt] - Direct robots.txt content for testing
  * @param {Function} [config.fetchRobots] - Custom robots fetcher for testing
  * @param {Array<string>} [config.seenRoleIds] - Cumulative role identities from prior scans
@@ -181,9 +182,16 @@ export async function collect(company, config = {}) {
   await enforceDomainRateLimit(apiDomain, config.rateLimitMs ?? 2000)
 
   // 3. Fetch public JSON board
+  const requestInit = {
+    headers: {
+      'User-Agent': SIGNAL_BOT_USER_AGENT,
+      'Accept': 'application/json',
+    },
+  }
+
   let payload = null
   if (typeof config.fetchJson === 'function') {
-    const res = await config.fetchJson(ats.apiUrl)
+    const res = await config.fetchJson(ats.apiUrl, requestInit)
     payload = res?.data !== undefined ? res.data : res
   } else {
     const controller = new AbortController()
@@ -191,10 +199,7 @@ export async function collect(company, config = {}) {
     try {
       const response = await fetch(ats.apiUrl, {
         signal: controller.signal,
-        headers: {
-          'User-Agent': SIGNAL_BOT_USER_AGENT,
-          'Accept': 'application/json',
-        },
+        ...requestInit,
       })
       if (response.ok) {
         payload = await response.json()

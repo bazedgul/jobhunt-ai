@@ -13,6 +13,7 @@ import {
   fundingBridge,
 } from '../src/services/hiddenMarket/collectors/index.js'
 import { enforceDomainRateLimit } from '../src/services/hiddenMarket/collectors/collectorUtils.js'
+import { SIGNAL_BOT_USER_AGENT } from '../src/services/hiddenMarket/collectors/collectorUtils.js'
 
 const TEST_COMPANY = {
   id: 'c1111111-1111-4111-8111-111111111111',
@@ -75,8 +76,12 @@ async function runPhase2Tests() {
   `
 
   // 1.1 Initial run (Captures initial baseline snapshot)
+  let fixtureRequestInit = null
   const run1 = await careersDiff.collect(TEST_COMPANY, {
-    fetchHtml: async () => htmlSnapshotV1,
+    fetchHtml: async (_url, requestInit) => {
+      fixtureRequestInit = requestInit
+      return htmlSnapshotV1
+    },
     lastSnapshot: null,
     skipAi: true, // Regex-based verification for fixture determinism
     rateLimitMs: 0,
@@ -84,6 +89,8 @@ async function runPhase2Tests() {
 
   console.assert(run1.newSnapshot !== null, 'First run must create baseline snapshot')
   console.assert(run1.newSnapshot.content_hash.length === 64, 'Snapshot must have 64-char sha256 hash')
+  console.assert(fixtureRequestInit?.headers?.['User-Agent'] === SIGNAL_BOT_USER_AGENT, 'Website fetch must send the clear SignalBot User-Agent')
+  console.assert(fixtureRequestInit?.headers?.Accept?.includes('text/html'), 'Website fetch must request HTML explicitly')
   console.log('✓ Initial snapshot created cleanly (hash:', run1.newSnapshot.content_hash.substring(0, 12) + '...)')
 
   // 1.2 Second run with updated HTML (New role added)

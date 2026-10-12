@@ -30,7 +30,8 @@ import { wrapUntrusted, PROMPT_SAFETY_GUIDANCE } from '../../../lib/ai/promptSaf
  * @param {string} company.domain
  * @param {string} [company.careers_url]
  * @param {Object} [config={}]
- * @param {Function} [config.fetchHtml] - Custom HTML fetcher for testing fixtures
+ * @param {Function} [config.fetchHtml] - Custom HTML fetcher for testing fixtures.
+ *   Receives `(url, requestInit)` so fixtures can verify request headers.
  * @param {string} [config.robotsTxt] - Direct robots.txt content for testing
  * @param {Function} [config.fetchRobots] - Custom robots fetcher for testing
  * @param {Object} [config.lastSnapshot] - Previous snapshot { content_hash, cleaned_text }
@@ -59,19 +60,23 @@ export async function collect(company, config = {}) {
   await enforceDomainRateLimit(company.domain || new URL(careersUrl).hostname, config.rateLimitMs ?? 2000)
 
   // 3. Fetch careers page HTML
+  const requestInit = {
+    headers: {
+      'User-Agent': SIGNAL_BOT_USER_AGENT,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    },
+  }
+
   let rawHtml = ''
   if (typeof config.fetchHtml === 'function') {
-    rawHtml = await config.fetchHtml(careersUrl)
+    rawHtml = await config.fetchHtml(careersUrl, requestInit)
   } else {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), config.timeoutMs || 10000)
     try {
       const response = await fetch(careersUrl, {
         signal: controller.signal,
-        headers: {
-          'User-Agent': SIGNAL_BOT_USER_AGENT,
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        },
+        ...requestInit,
       })
       rawHtml = await response.text()
     } finally {

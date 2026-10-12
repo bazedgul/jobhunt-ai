@@ -7,6 +7,7 @@
  */
 
 import { detectAts, collect } from '../src/services/hiddenMarket/collectors/atsSources.js'
+import { SIGNAL_BOT_USER_AGENT } from '../src/services/hiddenMarket/collectors/collectorUtils.js'
 
 const TEST_COMPANY = {
   id: 'c2222222-2222-4222-8222-222222222222',
@@ -57,15 +58,25 @@ async function runPhase2bTests() {
     ],
   }
 
+  let atsRequestInit = null
   const ghBaseline = await collect(
     { ...TEST_COMPANY, careers_url: 'https://boards.greenhouse.io/acmecloud' },
-    { fetchJson: async () => ({ status: 200, data: greenhousePayload }), robotsTxt: '', rateLimitMs: 0 }
+    {
+      fetchJson: async (_url, requestInit) => {
+        atsRequestInit = requestInit
+        return { status: 200, data: greenhousePayload }
+      },
+      robotsTxt: '',
+      rateLimitMs: 0,
+    }
   )
 
   console.assert(ghBaseline.isBaseline === true, 'First scan must be flagged as baseline')
   console.assert(ghBaseline.signals.length === 0, `Baseline scan must emit 0 signals, got ${ghBaseline.signals.length}`)
   console.assert(ghBaseline.currentRoleIds.length === 2, 'Baseline must record all current roles')
   console.assert(ghBaseline.seenRoleIds.length === 2, 'Baseline must persist the cumulative seen set')
+  console.assert(atsRequestInit?.headers?.['User-Agent'] === SIGNAL_BOT_USER_AGENT, 'ATS JSON fetch must send the clear SignalBot User-Agent')
+  console.assert(atsRequestInit?.headers?.Accept === 'application/json', 'ATS JSON fetch must request JSON explicitly')
 
   const ghSecond = await collect(
     { ...TEST_COMPANY, careers_url: 'https://boards.greenhouse.io/acmecloud' },
