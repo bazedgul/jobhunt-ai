@@ -28,6 +28,7 @@ import {
   updateHiddenMarketSettings,
 } from '../services/hiddenMarket/hiringSignalsService'
 import NetworkTab from '../components/hiddenMarket/NetworkTab'
+import { inferHiringContacts } from '../services/hiddenMarket/hiringContactService'
 
 const SIGNAL_TYPE_META = {
   new_role_page: { label: 'New Role', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
@@ -125,6 +126,10 @@ export default function HiddenMarketPage({ setActiveTab }) {
   const [alerts, setAlerts] = useState([])
   const [alertsEnabled, setAlertsEnabled] = useState(true)
   const [signalsLoading, setSignalsLoading] = useState(false)
+  const [inferenceCompany, setInferenceCompany] = useState(null)
+  const [inferenceJd, setInferenceJd] = useState('')
+  const [inferenceResult, setInferenceResult] = useState(null)
+  const [inferenceLoading, setInferenceLoading] = useState(false)
 
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
@@ -221,6 +226,20 @@ export default function HiddenMarketPage({ setActiveTab }) {
     setAlerts(prev => prev.map(a => (a.id === alertId ? { ...a, feedback: value } : a)))
     const { error } = await setAlertFeedback(user.id, alertId, value)
     if (error) toast.error('Failed to save alert feedback')
+  }
+
+  const runHiringInference = async (event) => {
+    event.preventDefault()
+    if (!inferenceCompany || !inferenceJd.trim()) return
+    setInferenceLoading(true)
+    const { data, error } = await inferHiringContacts({ companyId: inferenceCompany.id, jdText: inferenceJd })
+    setInferenceLoading(false)
+    if (error) {
+      toast.error(error.message || 'Hiring inference failed')
+      return
+    }
+    setInferenceResult(data)
+    toast.success('Hiring team inference complete')
   }
 
   // Count & quota checks
@@ -510,7 +529,23 @@ export default function HiddenMarketPage({ setActiveTab }) {
         )}
 
         {activeView === 'companies' && (
-        <>
+          <>
+            <section className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-4 space-y-3">
+              <div>
+                <h2 className="text-sm font-semibold text-cyan-300">Hiring-contact discovery</h2>
+                <p className="text-xs text-slate-400">Paste a job description to infer the supported function, team, and seniority.</p>
+              </div>
+              <form onSubmit={runHiringInference} className="space-y-3">
+                <select value={inferenceCompany?.id || ''} onChange={(e) => setInferenceCompany(companies.find((company) => company.id === e.target.value) || null)} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100">
+                  <option value="">Select a watchlist company</option>
+                  {companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
+                </select>
+                <textarea value={inferenceJd} onChange={(e) => setInferenceJd(e.target.value)} maxLength={20000} rows={5} placeholder="Paste the job description (max 20,000 characters)" className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100" />
+                <button disabled={inferenceLoading || !inferenceCompany || !inferenceJd.trim()} className="rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50">{inferenceLoading ? 'Analyzing…' : 'Infer hiring team'}</button>
+              </form>
+              {inferenceResult?.inference && <div className="rounded-lg border border-slate-700 bg-slate-900/70 p-3 text-xs text-slate-200 space-y-1"><div><b>Function:</b> {inferenceResult.inference.function || 'Unknown'}</div><div><b>Team:</b> {inferenceResult.inference.team || 'Unknown'}</div><div><b>Seniority:</b> {inferenceResult.inference.seniority || 'Unknown'}</div><div><b>Confidence:</b> {inferenceResult.inference.confidence || 'Unknown'}</div></div>}
+              {inferenceResult?.candidates?.length > 0 && <div className="space-y-2"><h3 className="text-xs font-semibold text-slate-300">Candidates</h3>{inferenceResult.candidates.map((candidate) => <div key={`${candidate.name}-${candidate.title}-${candidate.evidence_url}`} className="rounded-lg border border-slate-700 bg-slate-900/70 p-3 text-xs"><div className="font-semibold text-slate-100">{candidate.name} · {candidate.title}</div><div className="text-cyan-300">{candidate.confidenceLabel}</div><div className="text-slate-400">{candidate.match_reason}</div>{candidate.evidence_url && <a className="text-cyan-400 hover:underline" href={candidate.evidence_url} target="_blank" rel="noreferrer">View evidence</a>}</div>)}</div>}
+            </section>
 
         {/* Search & Filters */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
