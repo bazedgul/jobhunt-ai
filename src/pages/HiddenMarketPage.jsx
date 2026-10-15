@@ -678,7 +678,7 @@ export default function HiddenMarketPage({ setActiveTab }) {
                         {getPriorityBadge(company.priority)}
                       </td>
                       <td className="py-3.5 px-4 capitalize text-xs text-slate-400">
-                        {company.source.replace('_', ' ')}
+                        {(company.source || 'manual').replace(/_/g, ' ')}
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="space-y-1.5 min-w-[180px]">
