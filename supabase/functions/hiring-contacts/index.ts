@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 import { fetchRobots, isAllowedByRobots, safeFetch } from "../_shared/safeFetch.js";
 import { buildCacheRecord, buildTeamPageUrls, decideCache, interpretRateLimitRpc, isOwnedCompany, sanitizeHtmlToText, sha256Hex } from "../_shared/hiringContactFetchCore.js";
+import { inferTeam } from "../_shared/hiringContactInference.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY");
@@ -9,6 +10,7 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const ACTION = "hiring_contacts_fetch";
 const USER_AGENT = "JobHuntAI-HiringContacts/1.0 (+https://jobhunt-ai.com/bot)";
 const ALLOWED_ORIGIN = Deno.env.get("HIRING_CONTACTS_ALLOWED_ORIGIN") || "https://jobhunt-ai.com";
+const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
 
 function corsHeaders(req: Request) {
   const origin = req.headers.get("Origin");
@@ -32,6 +34,16 @@ async function applyRateLimit(admin: any, userId: string, action = ACTION, windo
   const result = interpretRateLimitRpc(data);
   return !error && result.valid ? result : { valid: false, allowed: false, retryAfterSeconds: 0 };
 }
+async function callLLM({ prompt }: { prompt: string }) {
+  if (!GROQ_API_KEY) throw new Error("ai_unavailable");
+  const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", signal: controller.signal, headers: { Authorization: `Bearer ${GROQ_API_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ model: "llama-3.1-8b-instant", temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
+    if (!response.ok) throw new Error("ai_failed");
+    const payload = await response.json();
+    return payload?.choices?.[0]?.message?.content || "";
+  } finally { clearTimeout(timer); }
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -42,9 +54,10 @@ serve(async (req) => {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY) return json(req, { ok: false, reason: "service_unavailable" }, 503);
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return json(req, { ok: false, reason: "unauthorized" }, 401);
-  let body: { company_id?: unknown };
+  let body: { company_id?: unknown, jd_text?: unknown };
   try { body = await req.json(); } catch { return json(req, { ok: false, reason: "invalid_json" }, 400); }
   if (!isUuid(body.company_id)) return json(req, { ok: false, reason: "invalid_company_id" }, 400);
+  if (body.jd_text !== undefined && (typeof body.jd_text !== "string" || body.jd_text.length > 20000)) return json(req, { ok: false, reason: "invalid_jd_text" }, 400);
 
   try {
     // This client carries the caller's JWT: ownership reads are RLS-enforced.
@@ -73,7 +86,7 @@ serve(async (req) => {
     for (const url of urls) {
       if (!isAllowedByRobots(robots.robotsText, new URL(url).pathname, USER_AGENT)) { errors.push({ url, reason: "robots_disallowed" }); continue; }
       const urlHash = await sha256Hex(url);
-      const { data: cached, error: cacheReadError } = await admin.from("team_page_cache").select("url, content_hash, cleaned_text, http_status, fetched_at, last_verified_at, ttl_days").eq("user_id", user.id).eq("company_id", company.id).eq("url_hash", urlHash).maybeSingle();
+      const { data: cached, error: cacheReadError } = await userClient.from("team_page_cache").select("url, content_hash, cleaned_text, http_status, fetched_at, last_verified_at, ttl_days").eq("user_id", user.id).eq("company_id", company.id).eq("url_hash", urlHash).maybeSingle();
       if (cacheReadError) return json(req, { ok: false, reason: "cache_unavailable" }, 503);
       if (decideCache(cached).hit) { entries.push({ url: cached.url, cleaned_text: cached.cleaned_text, http_status: cached.http_status, cache_hit: true, fetched_at: cached.fetched_at }); continue; }
       const fetched = await safeFetch(url, { allowedRootDomain: company.domain, maxBytes: 200000, timeoutMs: 10000, totalTimeoutMs: 15000, userAgent: USER_AGENT });
@@ -84,6 +97,13 @@ serve(async (req) => {
       if (cacheWriteError) { errors.push({ url, reason: "cache_write_failed" }); continue; }
       entries.push({ url, cleaned_text: record.cleaned_text, http_status: fetched.status, cache_hit: false, fetched_at: record.fetched_at, truncated: cleaned.truncated });
     }
-    return json(req, { ok: true, entries, errors, ai_inference: "not_run" });
+    let inference: unknown = "not_run";
+    if (body.jd_text?.trim()) {
+      const aiRate = await applyRateLimit(admin, user.id, "hiring_contacts_inference", 86400, 20);
+      if (!aiRate.valid) inference = { ok: false, reason: "ai_rate_limit_unavailable" };
+      else if (!aiRate.allowed) inference = { ok: false, reason: "ai_rate_limited", retry_after_seconds: aiRate.retryAfterSeconds };
+      else inference = await inferTeam({ jdText: body.jd_text, companyName: company.domain, callLLM });
+    }
+    return json(req, { ok: true, entries, errors, inference });
   } catch { return json(req, { ok: false, reason: "request_failed" }, 500); }
 });
