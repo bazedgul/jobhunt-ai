@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 import { fetchRobots, isAllowedByRobots, safeFetch } from "../_shared/safeFetch.js";
 import { buildCacheRecord, buildTeamPageUrls, decideCache, interpretRateLimitRpc, isOwnedCompany, sanitizeHtmlToText, sha256Hex } from "../_shared/hiringContactFetchCore.js";
 import { rankCandidates } from "../_shared/hiringContactCore.js";
+import { extractPublicCandidates } from "../_shared/hiringContactCore.js";
 import { inferTeam } from "../_shared/hiringContactInference.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
@@ -93,7 +94,8 @@ serve(async (req) => {
       const fetched = await safeFetch(url, { allowedRootDomain: company.domain, maxBytes: 200000, timeoutMs: 10000, totalTimeoutMs: 15000, userAgent: USER_AGENT });
       if (!fetched.ok) { errors.push({ url, reason: fetched.reason }); continue; }
       const cleaned = sanitizeHtmlToText(new TextDecoder().decode(fetched.body), { maxBytes: 200000 });
-      const record = await buildCacheRecord({ userId: user.id, companyId: company.id, url, cleanedText: cleaned.cleanedText, httpStatus: fetched.status, ttlDays: 7 });
+      const extractedCandidates = extractPublicCandidates(cleaned.cleanedText, url);
+      const record = await buildCacheRecord({ userId: user.id, companyId: company.id, url, cleanedText: cleaned.cleanedText, httpStatus: fetched.status, extractedJson: { candidates: extractedCandidates }, ttlDays: 7 });
       const { error: cacheWriteError } = await admin.from("team_page_cache").upsert(record, { onConflict: "user_id,url_hash" });
       if (cacheWriteError) { errors.push({ url, reason: "cache_write_failed" }); continue; }
       entries.push({ url, cleaned_text: record.cleaned_text, extracted_json: record.extracted_json || {}, http_status: fetched.status, cache_hit: false, fetched_at: record.fetched_at, truncated: cleaned.truncated });
@@ -110,6 +112,12 @@ serve(async (req) => {
       ? entry.extracted_json.candidates.map((candidate: any) => ({ ...candidate, evidence_url: candidate.evidence_url || entry.url }))
       : []);
     const candidates = inferred ? rankCandidates(inferred, extractedCandidates) : [];
+    if (candidates.length) {
+      const rows = [];
+      for (const candidate of candidates) rows.push({ user_id: user.id, company_id: company.id, name: candidate.name, title: candidate.title, source: candidate.source, confidence: candidate.confidence === 'high' ? 0.9 : candidate.confidence === 'medium' ? 0.65 : 0.35, evidence_url: candidate.evidence_url, match_reason: candidate.match_reason, last_verified_at: new Date().toISOString(), candidate_key: await sha256Hex(`${company.id}|${candidate.name}|${candidate.title}|${candidate.evidence_url || ''}`) });
+      const { error: candidateWriteError } = await admin.from('hiring_manager_candidates').upsert(rows, { onConflict: 'user_id,company_id,candidate_key' });
+      if (candidateWriteError) return json(req, { ok: false, reason: 'candidate_write_failed' }, 503);
+    }
     return json(req, { ok: true, entries, errors, inference, candidates });
   } catch { return json(req, { ok: false, reason: "request_failed" }, 500); }
 });

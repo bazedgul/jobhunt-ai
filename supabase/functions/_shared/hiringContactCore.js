@@ -103,6 +103,25 @@ export function rankCandidates(inferred, extractedEntries = []) {
     .sort((a, b) => rank[a.confidence] - rank[b.confidence] || a.name.localeCompare(b.name));
 }
 
+export function extractPublicCandidates(text, evidenceUrl = '') {
+  const source = normalizeText(text);
+  const results = [];
+  const seen = new Set();
+  const title = '(?:Chief|VP|Vice President|Director|Head|Lead|Staff|Senior|Engineering|Product|People|Talent|Recruiting|Recruiter|Hiring|Manager)[^.!?;\n]{0,60}';
+  const pattern = new RegExp(`\\b([A-Z][a-z]{1,24}(?:\\s+[A-Z][a-z]{1,24}){1,3})\\s*[—–-]\\s*(${title})`, 'g');
+  let match;
+  while ((match = pattern.exec(source)) && results.length < 25) {
+    const name = match[1].trim();
+    const jobTitle = match[2].trim().replace(/\s+/g, ' ');
+    const key = `${name.toLowerCase()}|${jobTitle.toLowerCase()}`;
+    if (!seen.has(key) && name.split(' ').length >= 2) {
+      seen.add(key);
+      results.push({ name, title: jobTitle, source: 'team_page', evidence_url: evidenceUrl });
+    }
+  }
+  return results;
+}
+
 export function validateInferredTeam(data) {
   if (!data || typeof data !== 'object') return { valid: false, error: 'Invalid inferred team data' };
   const req = ['function', 'team', 'seniority'];

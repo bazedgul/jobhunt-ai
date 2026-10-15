@@ -134,7 +134,7 @@ export function isOwnedCompany(company, userId) {
 }
 
 /** Create the DB-shaped, size-bounded cache record expected by migration 019. */
-export async function buildCacheRecord({ userId, companyId, url, cleanedText, httpStatus, ttlDays = DEFAULT_CACHE_TTL_DAYS }) {
+export async function buildCacheRecord({ userId, companyId, url, cleanedText, httpStatus, extractedJson = {}, ttlDays = DEFAULT_CACHE_TTL_DAYS }) {
   const sanitized = sanitizeHtmlToText(cleanedText)
   return {
     user_id: userId,
@@ -143,7 +143,7 @@ export async function buildCacheRecord({ userId, companyId, url, cleanedText, ht
     url_hash: await sha256Hex(url),
     content_hash: await sha256Hex(sanitized.cleanedText),
     cleaned_text: sanitized.cleanedText,
-    extracted_json: {},
+    extracted_json: extractedJson,
     http_status: httpStatus,
     fetched_at: new Date().toISOString(),
     last_verified_at: new Date().toISOString(),

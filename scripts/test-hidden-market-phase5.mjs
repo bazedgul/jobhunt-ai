@@ -7,6 +7,7 @@ import {
   computeConfidence,
   matchCandidates,
   rankCandidates,
+  extractPublicCandidates,
   validateInferredTeam,
 } from '../supabase/functions/_shared/hiringContactCore.js';
 
@@ -48,6 +49,8 @@ const ranked = rankCandidates(inferred, [
   { name: 'Sam', title: 'Office Manager', team: 'Data', function: 'ML' },
 ]);
 assert(ranked.length === 2 && ranked[0].name === 'Alex' && ranked[1].name === 'Sam', 'Candidates are deduplicated, filtered, and ranked');
+const extracted = extractPublicCandidates('Alex Johnson — VP Engineering. Jane Doe - Head of Product.', 'https://acme.com/team');
+assert(extracted.length === 2 && extracted[0].evidence_url.includes('/team'), 'Public candidate extraction keeps clear name/title evidence');
 
 const coreSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/hiringContactCore.js'));
 const coreStr = coreSrc.toString();
