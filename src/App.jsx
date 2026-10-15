@@ -81,6 +81,7 @@ import VersionUpdateModal from './components/VersionUpdateModal'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
 import { useUserProfile } from './context/UserProfileContext'
 import { scoreApplicationFit } from './lib/applicationFit/scoreApplicationFit.js'
+import { buildJobContentVersion, buildProfileVersion, getCachedApplicationFit, saveApplicationFit } from './services/applicationFitScoreService.js'
 
 // ============================================
 // Page Loader for Lazy Components
@@ -130,6 +131,7 @@ function AppContent() {
   })
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [inviteToken, setInviteToken] = useState(null)
+  const [cachedApplicationFitScores, setCachedApplicationFitScores] = useState({})
 
   // Save active tab to localStorage
   useEffect(() => {
@@ -187,6 +189,33 @@ function AppContent() {
   const filteredJobs = useMemo(() => getFilteredJobs(activeTab), [getFilteredJobs, activeTab])
   const { paginatedJobs, totalPages } = useMemo(() => getPaginatedJobs(filteredJobs), [getPaginatedJobs, filteredJobs])
   const applicationFitScores = useMemo(() => Object.fromEntries(jobs.map(job => [job.id, scoreApplicationFit({ job, profile })])), [jobs, profile])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!user?.id || !jobs.length) { setCachedApplicationFitScores({}); return undefined }
+    const syncFitCache = async () => {
+      const next = {}
+      await Promise.all(jobs.map(async (job) => {
+        const score = applicationFitScores[job.id]
+        const versions = {
+          profile_version: buildProfileVersion(profile),
+          job_content_hash: buildJobContentVersion(job),
+          feature_version: 'stage1-v1',
+          weights_version: 'stage1-v1',
+          model_version: 'deterministic-stage1',
+        }
+        const cached = await getCachedApplicationFit(user.id, job.id, versions)
+        if (!cached.error && cached.data?.score_breakdown) next[job.id] = cached.data.score_breakdown
+        else {
+          next[job.id] = score
+          await saveApplicationFit(user.id, job.id, score, versions)
+        }
+      }))
+      if (!cancelled) setCachedApplicationFitScores(next)
+    }
+    syncFitCache()
+    return () => { cancelled = true }
+  }, [user?.id, jobs, profile, applicationFitScores])
 
   // Reset page when tab changes
   useEffect(() => {
@@ -269,7 +298,7 @@ function AppContent() {
     stats,
     filteredJobs,
     paginatedJobs,
-    applicationFitScores,
+    applicationFitScores: Object.keys(cachedApplicationFitScores).length ? cachedApplicationFitScores : applicationFitScores,
     totalPages,
     currentPage,
     setCurrentPage,
