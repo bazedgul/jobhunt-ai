@@ -18,7 +18,7 @@ function corsHeaders(req: Request) {
   const origin = req.headers.get("Origin");
   return origin === ALLOWED_ORIGIN ? {
     "access-control-allow-origin": ALLOWED_ORIGIN,
-    "access-control-allow-headers": "authorization, content-type",
+    "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
     "access-control-allow-methods": "POST, OPTIONS",
     "vary": "Origin",
   } : {};
