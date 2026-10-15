@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 import { fetchRobots, isAllowedByRobots, safeFetch } from "../_shared/safeFetch.js";
 import { buildCacheRecord, buildTeamPageUrls, decideCache, interpretRateLimitRpc, isOwnedCompany, sanitizeHtmlToText, sha256Hex } from "../_shared/hiringContactFetchCore.js";
+import { rankCandidates } from "../_shared/hiringContactCore.js";
 import { inferTeam } from "../_shared/hiringContactInference.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
@@ -86,16 +87,16 @@ serve(async (req) => {
     for (const url of urls) {
       if (!isAllowedByRobots(robots.robotsText, new URL(url).pathname, USER_AGENT)) { errors.push({ url, reason: "robots_disallowed" }); continue; }
       const urlHash = await sha256Hex(url);
-      const { data: cached, error: cacheReadError } = await userClient.from("team_page_cache").select("url, content_hash, cleaned_text, http_status, fetched_at, last_verified_at, ttl_days").eq("user_id", user.id).eq("company_id", company.id).eq("url_hash", urlHash).maybeSingle();
+      const { data: cached, error: cacheReadError } = await userClient.from("team_page_cache").select("url, content_hash, cleaned_text, extracted_json, http_status, fetched_at, last_verified_at, ttl_days").eq("user_id", user.id).eq("company_id", company.id).eq("url_hash", urlHash).maybeSingle();
       if (cacheReadError) return json(req, { ok: false, reason: "cache_unavailable" }, 503);
-      if (decideCache(cached).hit) { entries.push({ url: cached.url, cleaned_text: cached.cleaned_text, http_status: cached.http_status, cache_hit: true, fetched_at: cached.fetched_at }); continue; }
+      if (decideCache(cached).hit) { entries.push({ url: cached.url, cleaned_text: cached.cleaned_text, extracted_json: cached.extracted_json || {}, http_status: cached.http_status, cache_hit: true, fetched_at: cached.fetched_at }); continue; }
       const fetched = await safeFetch(url, { allowedRootDomain: company.domain, maxBytes: 200000, timeoutMs: 10000, totalTimeoutMs: 15000, userAgent: USER_AGENT });
       if (!fetched.ok) { errors.push({ url, reason: fetched.reason }); continue; }
       const cleaned = sanitizeHtmlToText(new TextDecoder().decode(fetched.body), { maxBytes: 200000 });
       const record = await buildCacheRecord({ userId: user.id, companyId: company.id, url, cleanedText: cleaned.cleanedText, httpStatus: fetched.status, ttlDays: 7 });
       const { error: cacheWriteError } = await admin.from("team_page_cache").upsert(record, { onConflict: "user_id,url_hash" });
       if (cacheWriteError) { errors.push({ url, reason: "cache_write_failed" }); continue; }
-      entries.push({ url, cleaned_text: record.cleaned_text, http_status: fetched.status, cache_hit: false, fetched_at: record.fetched_at, truncated: cleaned.truncated });
+      entries.push({ url, cleaned_text: record.cleaned_text, extracted_json: record.extracted_json || {}, http_status: fetched.status, cache_hit: false, fetched_at: record.fetched_at, truncated: cleaned.truncated });
     }
     let inference: unknown = "not_run";
     if (body.jd_text?.trim()) {
@@ -104,6 +105,11 @@ serve(async (req) => {
       else if (!aiRate.allowed) inference = { ok: false, reason: "ai_rate_limited", retry_after_seconds: aiRate.retryAfterSeconds };
       else inference = await inferTeam({ jdText: body.jd_text, companyName: company.domain, callLLM });
     }
-    return json(req, { ok: true, entries, errors, inference });
+    const inferred = inference && typeof inference === "object" && "inference" in inference ? (inference as any).inference : null;
+    const extractedCandidates = entries.flatMap((entry: any) => Array.isArray(entry.extracted_json?.candidates)
+      ? entry.extracted_json.candidates.map((candidate: any) => ({ ...candidate, evidence_url: candidate.evidence_url || entry.url }))
+      : []);
+    const candidates = inferred ? rankCandidates(inferred, extractedCandidates) : [];
+    return json(req, { ok: true, entries, errors, inference, candidates });
   } catch { return json(req, { ok: false, reason: "request_failed" }, 500); }
 });

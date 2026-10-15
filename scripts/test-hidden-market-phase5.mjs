@@ -6,6 +6,7 @@ import {
   CONFIDENCE_LEVELS,
   computeConfidence,
   matchCandidates,
+  rankCandidates,
   validateInferredTeam,
 } from '../supabase/functions/_shared/hiringContactCore.js';
 
@@ -40,6 +41,13 @@ const matches = matchCandidates(inferred, [{ name: 'Alex', title: 'Engineering M
 assert(matches[0].confidence === CONFIDENCE_LEVELS.HIGH, 'Match gives high');
 assert(matches[0].confidenceLabel === 'Likely hiring contact', 'Label correct');
 assert(!matches[0].confidenceLabel.includes('confirmed'), 'No confirmed wording');
+const ranked = rankCandidates(inferred, [
+  { name: 'Unknown', title: 'Engineer' },
+  { name: 'Alex', title: 'Engineering Manager', evidence_url: 'https://example.com/team', team: 'Platform', function: 'Engineering' },
+  { name: 'Alex', title: 'Engineering Manager', evidence_url: 'https://example.com/team', team: 'Platform', function: 'Engineering' },
+  { name: 'Sam', title: 'Office Manager', team: 'Data', function: 'ML' },
+]);
+assert(ranked.length === 2 && ranked[0].name === 'Alex' && ranked[1].name === 'Sam', 'Candidates are deduplicated, filtered, and ranked');
 
 const coreSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/hiringContactCore.js'));
 const coreStr = coreSrc.toString();

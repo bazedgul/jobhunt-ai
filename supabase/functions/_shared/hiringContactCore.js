@@ -89,6 +89,20 @@ export function matchCandidates(inferred, extractedEntries = []) {
   return res;
 }
 
+export function rankCandidates(inferred, extractedEntries = []) {
+  const seen = new Set();
+  const rank = { [CONFIDENCE_LEVELS.HIGH]: 0, [CONFIDENCE_LEVELS.MEDIUM]: 1, [CONFIDENCE_LEVELS.LOW]: 2 };
+  return matchCandidates(inferred, extractedEntries)
+    .filter((candidate) => candidate.name !== 'Unknown' && candidate.title)
+    .filter((candidate) => {
+      const key = `${candidate.name.toLowerCase()}|${candidate.title.toLowerCase()}|${candidate.evidence_url || ''}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => rank[a.confidence] - rank[b.confidence] || a.name.localeCompare(b.name));
+}
+
 export function validateInferredTeam(data) {
   if (!data || typeof data !== 'object') return { valid: false, error: 'Invalid inferred team data' };
   const req = ['function', 'team', 'seniority'];
