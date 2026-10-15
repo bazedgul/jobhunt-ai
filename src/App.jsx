@@ -79,6 +79,8 @@ import VersionUpdateModal from './components/VersionUpdateModal'
 
 // Lib
 import { supabase, isSupabaseConfigured } from './lib/supabase'
+import { useUserProfile } from './context/UserProfileContext'
+import { scoreApplicationFit } from './lib/applicationFit/scoreApplicationFit.js'
 
 // ============================================
 // Page Loader for Lazy Components
@@ -102,6 +104,7 @@ function AppContent() {
   const { user, isSuperAdmin, signOut } = useAuth()
   const { planChanged, acknowledgePlanChange, subscription } = useSubscription()
   const { organizations } = useOrganization()
+  const { profile } = useUserProfile()
 
   // Custom Hooks
   const jobsHook = useJobs()
@@ -183,6 +186,7 @@ function AppContent() {
   // Filter and paginate jobs based on active tab
   const filteredJobs = useMemo(() => getFilteredJobs(activeTab), [getFilteredJobs, activeTab])
   const { paginatedJobs, totalPages } = useMemo(() => getPaginatedJobs(filteredJobs), [getPaginatedJobs, filteredJobs])
+  const applicationFitScores = useMemo(() => Object.fromEntries(jobs.map(job => [job.id, scoreApplicationFit({ job, profile })])), [jobs, profile])
 
   // Reset page when tab changes
   useEffect(() => {
@@ -265,6 +269,7 @@ function AppContent() {
     stats,
     filteredJobs,
     paginatedJobs,
+    applicationFitScores,
     totalPages,
     currentPage,
     setCurrentPage,

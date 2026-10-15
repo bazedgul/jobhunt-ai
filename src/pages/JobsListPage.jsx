@@ -9,6 +9,7 @@ function JobsListPage({
   jobs,
   filteredJobs,
   paginatedJobs,
+  applicationFitScores,
   totalPages,
   currentPage,
   setCurrentPage,
@@ -84,6 +85,7 @@ function JobsListPage({
               <JobCard
                 key={job.id}
                 job={job}
+                applicationFit={applicationFitScores?.[job.id]}
                 onStatusChange={onStatusChange}
                 onDelete={onDeleteJob}
                 onView={onViewJob}

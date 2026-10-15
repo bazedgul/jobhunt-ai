@@ -146,7 +146,7 @@ const jobTypeIcons = {
   onsite: Icons.onsite,
 }
 
-const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverLetter, onResumeMatcher, onCompanyResearch, onToggleComparison, isSelectedForComparison, onShareJob, hasOrganizations }) => {
+const JobCard = ({ job, applicationFit, onStatusChange, onDelete, onView, onAIAnalysis, onCoverLetter, onResumeMatcher, onCompanyResearch, onToggleComparison, isSelectedForComparison, onShareJob, hasOrganizations }) => {
   const { isDark } = useTheme()
   const status = statusConfig[job.status] || statusConfig.saved
 
@@ -228,6 +228,14 @@ const JobCard = ({ job, onStatusChange, onDelete, onView, onAIAnalysis, onCoverL
           <div className={`text-right flex-shrink-0 ml-2 ${getMatchColor(job.match_score)}`}>
             <div className="text-sm font-semibold">{job.match_score}%</div>
             <div className="text-[10px] opacity-60">match</div>
+          </div>
+        )}
+        {applicationFit?.recommendation && (
+          <div className="text-right flex-shrink-0 ml-2">
+            <div className={`text-sm font-semibold ${applicationFit.fit_score == null ? 'text-amber-400' : applicationFit.fit_score >= 65 ? 'text-emerald-400' : applicationFit.fit_score >= 40 ? 'text-amber-400' : 'text-rose-400'}`}>
+              {applicationFit.fit_score == null ? 'Review' : `${applicationFit.fit_score}%`}
+            </div>
+            <div className="text-[10px] text-slate-400">Estimated fit</div>
           </div>
         )}
       </div>
