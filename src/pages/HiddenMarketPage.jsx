@@ -110,7 +110,7 @@ export default function HiddenMarketPage({ setActiveTab }) {
   const { user } = useAuth()
   const { plan: subPlan } = useSubscription()
 
-  const currentPlan = (subPlan || 'free').toLowerCase()
+  const currentPlan = (typeof subPlan === 'string' ? subPlan : subPlan?.id || 'free').toLowerCase()
   const companyLimit = TIER_LIMITS[currentPlan] || 10
 
   // State
