@@ -29,6 +29,9 @@ function json(req: Request, body: Record<string, unknown>, status = 200, headers
 function isUuid(value: unknown) {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+function normalizeCompany(value: unknown) {
+  return String(value || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').replace(/\b(inc|llc|ltd|limited|corp|corporation|company)\b/g, '').replace(/\s+/g, ' ').trim()
+}
 async function applyRateLimit(admin: any, userId: string, action = ACTION, windowSeconds = 3600, max = 5) {
   const { data, error } = await admin.rpc("check_and_increment_edge_rate_limit", {
     p_user_id: userId, p_action: action, p_window_seconds: windowSeconds, p_max: max,
@@ -67,10 +70,17 @@ serve(async (req) => {
     const { data: authData, error: authError } = await userClient.auth.getUser(token);
     const user = authData?.user;
     if (authError || !user) return json(req, { ok: false, reason: "unauthorized" }, 401);
-    const { data: company, error: companyError } = await userClient.from("target_companies").select("id, user_id, domain").eq("id", body.company_id).maybeSingle();
+    const { data: company, error: companyError } = await userClient.from("target_companies").select("id, user_id, name, domain").eq("id", body.company_id).maybeSingle();
     if (companyError) return json(req, { ok: false, reason: "company_lookup_failed" }, 503);
     if (!isOwnedCompany(company, user.id)) return json(req, { ok: false, reason: "company_not_found" }, 404);
     if (!company.domain) return json(req, { ok: false, reason: "company_domain_missing" }, 422);
+    const companyNameKey = normalizeCompany(company.name);
+    const domainKey = normalizeCompany(company.domain.split('.')[0]);
+    const { data: networkConnections } = await userClient.from('network_connections').select('id, full_name, company_raw, company_norm, position, profile_url').eq('user_id', user.id).limit(50000);
+    const linkedCandidates = (networkConnections || []).filter((connection: any) => {
+      const key = normalizeCompany(connection.company_norm || connection.company_raw);
+      return key && (key === companyNameKey || key === domainKey || key.includes(companyNameKey) || companyNameKey.includes(key));
+    }).map((connection: any) => ({ name: connection.full_name, title: connection.position || 'Connection', source: 'linkedin_connection', evidence_url: connection.profile_url || null, connection_id: connection.id }));
 
     // The privileged client is used only after JWT + RLS ownership validation.
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -110,8 +120,8 @@ serve(async (req) => {
     const inferred = inference && typeof inference === "object" && "inference" in inference ? (inference as any).inference : null;
     const extractedCandidates = entries.flatMap((entry: any) => Array.isArray(entry.extracted_json?.candidates)
       ? entry.extracted_json.candidates.map((candidate: any) => ({ ...candidate, evidence_url: candidate.evidence_url || entry.url }))
-      : []);
-    const candidates = inferred ? rankCandidates(inferred, extractedCandidates) : [];
+      : []).concat(linkedCandidates);
+    const candidates = extractedCandidates.length ? rankCandidates(inferred || {}, extractedCandidates) : [];
     if (candidates.length) {
       const rows = [];
       for (const candidate of candidates) rows.push({ user_id: user.id, company_id: company.id, name: candidate.name, title: candidate.title, source: candidate.source, confidence: candidate.confidence === 'high' ? 0.9 : candidate.confidence === 'medium' ? 0.65 : 0.35, evidence_url: candidate.evidence_url, match_reason: candidate.match_reason, last_verified_at: new Date().toISOString(), candidate_key: await sha256Hex(`${company.id}|${candidate.name}|${candidate.title}|${candidate.evidence_url || ''}`) });
