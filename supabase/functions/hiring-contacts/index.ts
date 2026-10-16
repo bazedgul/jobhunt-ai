@@ -79,7 +79,7 @@ serve(async (req) => {
     const { data: networkConnections } = await userClient.from('network_connections').select('id, full_name, company_raw, company_norm, position, profile_url').eq('user_id', user.id).limit(50000);
     const linkedCandidates = (networkConnections || []).filter((connection: any) => {
       const key = normalizeCompany(connection.company_norm || connection.company_raw);
-      return key && (key === companyNameKey || key === domainKey || key.includes(companyNameKey) || companyNameKey.includes(key));
+      return key && (key === companyNameKey || key === domainKey);
     }).map((connection: any) => ({ name: connection.full_name, title: connection.position || 'Connection', source: 'linkedin_connection', evidence_url: connection.profile_url || null, connection_id: connection.id }));
 
     // The privileged client is used only after JWT + RLS ownership validation.

@@ -78,10 +78,15 @@ export default function NetworkTab({ user, companies = [], currentPlan = 'free' 
       getConnections(user.id),
       getWarmIntros(user.id),
     ])
+    for (const company of companies) {
+      const candidates = rankIntroCandidates(company, conns || [], userContext)
+      if (candidates.length) await saveWarmIntros(user.id, company.id, candidates)
+    }
     setConnectionCount((conns || []).length)
-    setIntros(introRows || [])
+    const { data: refreshedIntros } = await getWarmIntros(user.id)
+    setIntros(refreshedIntros || introRows || [])
     setLoading(false)
-  }, [user?.id])
+  }, [user?.id, companies, userContext])
 
   useEffect(() => {
     loadNetwork()
