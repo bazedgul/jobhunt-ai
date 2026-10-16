@@ -122,12 +122,13 @@ serve(async (req) => {
       ? entry.extracted_json.candidates.map((candidate: any) => ({ ...candidate, evidence_url: candidate.evidence_url || entry.url }))
       : []).concat(linkedCandidates);
     const candidates = extractedCandidates.length ? rankCandidates(inferred || {}, extractedCandidates) : [];
+    let candidateWriteWarning: string | null = null;
     if (candidates.length) {
       const rows = [];
       for (const candidate of candidates) rows.push({ user_id: user.id, company_id: company.id, name: candidate.name, title: candidate.title, source: candidate.source, confidence: candidate.confidence === 'high' ? 0.9 : candidate.confidence === 'medium' ? 0.65 : 0.35, evidence_url: candidate.evidence_url, match_reason: candidate.match_reason, last_verified_at: new Date().toISOString(), candidate_key: await sha256Hex(`${company.id}|${candidate.name}|${candidate.title}|${candidate.evidence_url || ''}`) });
       const { error: candidateWriteError } = await admin.from('hiring_manager_candidates').upsert(rows, { onConflict: 'user_id,company_id,candidate_key' });
-      if (candidateWriteError) return json(req, { ok: false, reason: 'candidate_write_failed' }, 503);
+      if (candidateWriteError) candidateWriteWarning = 'candidate_persistence_unavailable';
     }
-    return json(req, { ok: true, entries, errors, inference, candidates });
+    return json(req, { ok: true, entries, errors, inference, candidates, ...(candidateWriteWarning ? { candidate_write_warning: candidateWriteWarning } : {}) });
   } catch { return json(req, { ok: false, reason: "request_failed" }, 500); }
 });
